@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Vehicle Register</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <button type="button" id="breadcrumb-home" class="brand">
+          <span class="brand-icon icon car" aria-hidden="true"></span>Vehicle Register
+        </button>
+        <span id="breadcrumb-path" hidden></span>
+      </div>
+      <span class="local-label"><span></span>Stored on this PC</span>
+    </header>
+    <main>
+      <section id="inventory-view" class="page" aria-labelledby="inventory-title">
+        <header class="page-header">
+          <div><h1 id="inventory-title">Vehicle inventory</h1><p>Find a vehicle, check its status, or open its documents.</p></div>
+          <div class="page-actions">
+            <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Back up to Google Drive</button>
+            <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
+          </div>
+        </header>
+        <div class="stats" aria-label="Vehicle counts">
+          <button type="button" class="stat total selected" data-filter="all" aria-pressed="true">
+            <span class="stat-icon icon car" aria-hidden="true"></span>
+            <span class="stat-info"><span>Total vehicles</span><strong id="count-all">—</strong></span>
+            <span class="stat-arrow icon right" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="stat stock" data-filter="stock" aria-pressed="false">
+            <span class="stat-icon icon inventory" aria-hidden="true"></span>
+            <span class="stat-info"><span>In stock</span><strong id="count-stock">—</strong></span>
+            <span class="stat-arrow icon right" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="stat sold" data-filter="sold" aria-pressed="false">
+            <span class="stat-icon icon check" aria-hidden="true"></span>
+            <span class="stat-info"><span>Sold</span><strong id="count-sold">—</strong></span>
+            <span class="stat-arrow icon right" aria-hidden="true"></span>
+          </button>
+        </div>
+        <section class="panel records" aria-labelledby="records-title">
+          <div class="records-header">
+            <h2 id="records-title">All vehicles</h2>
+            <div class="search-tools">
+              <div class="search-wrap">
+                <div class="search-box">
+                  <span class="icon search" aria-hidden="true"></span>
+                  <input type="search" id="query" placeholder="Name, phone or vehicle number"
+                         role="combobox" aria-label="Find a vehicle" aria-autocomplete="list"
+                         aria-controls="suggestions" aria-expanded="false" autocomplete="off">
+                  <kbd>Ctrl F</kbd>
+                </div>
+                <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
+              </div>
+              <select id="search-field" aria-label="Search field">
+                <option value="all">All fields</option>
+                <option value="number">Vehicle number</option>
+                <option value="ownerName">Owner name</option>
+                <option value="ownerPhone">Owner phone</option>
+                <option value="buyerName">Buyer name</option>
+                <option value="buyerPhone">Buyer phone</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Vehicle</th><th scope="col">Owner</th><th scope="col">Buyer</th><th scope="col">Status</th><th scope="col">Documents</th><th scope="col"><span class="sr-only">Open record</span></th></tr></thead>
+              <tbody id="vehicle-rows"></tbody>
+            </table>
+          </div>
+          <div class="empty-state" id="empty-state" role="status">
+            <span id="empty-icon" class="empty-icon icon car" aria-hidden="true"></span>
+            <h3 id="empty-title">Loading vehicles</h3>
+            <p id="empty-copy"></p>
+            <button type="button" id="empty-action" class="button secondary" hidden></button>
+          </div>
+          <div class="records-footer" id="records-count" aria-live="polite"></div>
+        </section>
+      </section>
+      <section id="detail-view" class="page" aria-label="Vehicle details" hidden></section>
+      <section id="form-view" class="page" aria-labelledby="form-title" hidden>
+        <header class="page-header">
+          <div><h1 id="form-title">Add vehicle</h1><p>Enter the vehicle, owner, and sale details.</p></div>
+        </header>
+        <form id="vehicle-form">
+          <input type="file" id="document-upload" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff" hidden>
+          <div class="form-grid">
+            <section class="panel form-panel" aria-labelledby="vehicle-heading">
+              <h2 id="vehicle-heading"><span class="form-icon icon car" aria-hidden="true"></span>Vehicle details</h2>
+              <div class="form-fields">
+                <label class="field">Vehicle number<input name="number" required maxlength="24" placeholder="e.g. MH 12 AB 1234" spellcheck="false"></label>
+                <label class="field">Make<input name="make" required maxlength="80" placeholder="e.g. Maruti Suzuki"></label>
+                <label class="field">Model<input name="model" required maxlength="80" placeholder="e.g. Swift"></label>
+                <label class="field">Manufacture year<input name="year" type="number" min="1886" step="1" required placeholder="e.g. 2022"></label>
+                <label class="field"><span>Kilometers traveled <small>Optional</small></span><input name="kilometers" type="number" min="0" max="99999999" step="1" placeholder="e.g. 54000"></label>
+              </div>
+              <fieldset class="status-field">
+                <legend>Vehicle status</legend>
+                <label><input type="radio" name="status" value="stock" checked><span>In stock</span></label>
+                <label><input type="radio" name="status" value="sold"><span>Sold</span></label>
+              </fieldset>
+            </section>
+            <section class="panel form-panel" aria-labelledby="owner-heading">
+              <h2 id="owner-heading"><span class="form-icon icon person" aria-hidden="true"></span>Owner details</h2>
+              <div class="form-fields">
+                <label class="field">Owner name<input name="ownerName" required maxlength="120" placeholder="Full name"></label>
+                <label class="field">Owner phone number<input name="ownerPhone" type="tel" required maxlength="25" placeholder="e.g. +91 98765 43210"></label>
+              </div>
+              <div class="document-heading"><h3>Owner &amp; vehicle documents</h3><small>Images or PDF · Up to 20 MB each</small></div>
+              <div id="form-owner-docs" class="document-list"></div>
+            </section>
+            <section class="panel form-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
+              <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details</h2>
+              <div class="form-fields">
+                <label class="field">Buyer name<input name="buyerName" maxlength="120" placeholder="Full name"></label>
+                <label class="field">Buyer phone number<input name="buyerPhone" type="tel" maxlength="25" placeholder="e.g. +91 98765 43210"></label>
+              </div>
+              <div id="form-buyer-docs" class="document-list buyer-docs"></div>
+            </section>
+          </div>
+          <div class="form-footer">
+            <p id="form-error" role="alert" hidden></p>
+            <button type="button" id="cancel-edit" class="button secondary">Cancel</button>
+            <button type="submit" id="save-vehicle" class="button primary"><span class="icon check" aria-hidden="true"></span>Save vehicle</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  <dialog id="backup-dialog" class="backup-dialog" aria-labelledby="backup-title">
+    <form id="backup-form">
+      <header class="viewer-header">
+        <h2 id="backup-title">Google Drive backup</h2>
+        <button type="button" id="close-backup" class="icon-button" aria-label="Close backup"><span class="icon close" aria-hidden="true"></span></button>
+      </header>
+      <div class="backup-body">
+        <p id="backup-description"></p>
+        <div class="backup-folder">
+          <label class="field">Google Drive folder<input id="backup-folder" required maxlength="512" placeholder="e.g. G:\My Drive\Vehicle Register" spellcheck="false"></label>
+          <button type="button" id="browse-backup" class="button secondary">Browse</button>
+        </div>
+        <div id="backup-passwords" hidden>
+          <div class="form-fields">
+            <label class="field">Backup password<input id="backup-password" type="password" minlength="12" maxlength="128" autocomplete="new-password"></label>
+            <label id="backup-confirm-field" class="field">Confirm password<input id="backup-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password"></label>
+          </div>
+          <small id="backup-password-tip">Use at least 12 characters. Keep the password to restore the backup.</small>
+        </div>
+        <p id="backup-status" role="status" hidden></p>
+        <p id="backup-error" role="alert" hidden></p>
+      </div>
+      <footer class="viewer-footer">
+        <button type="button" id="backup-mode" class="text-button" hidden>Restore a backup</button>
+        <button type="submit" id="save-backup" class="button primary"><span class="icon upload" aria-hidden="true"></span><span>Back up now</span></button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="document-viewer" class="document-viewer" aria-labelledby="viewer-title">
+    <header class="viewer-header">
+      <div><h2 id="viewer-title">Document preview</h2><p id="viewer-name"></p></div>
+      <button type="button" id="close-viewer" class="icon-button" aria-label="Close preview"><span class="icon close" aria-hidden="true"></span></button>
+    </header>
+    <div id="viewer-body" class="viewer-body">
+      <p id="viewer-message" role="status">Opening document…</p>
+      <form id="pdf-unlock" class="pdf-unlock" hidden>
+        <label class="field">PDF password<input id="pdf-password" type="password" required autocomplete="off"></label>
+        <button class="button primary" type="submit">Open PDF</button>
+      </form>
+      <img id="viewer-image" alt="Document preview" hidden>
+    </div>
+    <footer class="viewer-footer">
+      <div id="page-controls" class="viewer-controls" hidden>
+        <button type="button" id="previous-page" class="icon-button" aria-label="Previous page"><span class="icon left" aria-hidden="true"></span></button>
+        <span id="page-count" aria-live="polite"></span>
+        <button type="button" id="next-page" class="icon-button" aria-label="Next page"><span class="icon right" aria-hidden="true"></span></button>
+      </div>
+      <button type="button" id="zoom-preview" class="button secondary" aria-pressed="false" disabled>Zoom in</button>
+    </footer>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

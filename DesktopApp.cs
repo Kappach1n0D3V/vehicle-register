@@ -1,0 +1,389 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
+using Windows.Data.Pdf;
+using Windows.Storage.Streams;
+
+namespace VehicleRegister;
+
+internal static class DesktopApp
+{
+    [STAThread]
+    private static void Main()
+    {
+        const string instance = @"Local\VehicleRegister"
+#if DEBUG
+            + ".Dev"
+#endif
+            ;
+        using var mutex = new Mutex(true, instance, out var first);
+        using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".Activate");
+        if (!first)
+        {
+            activate.Set();
+            return;
+        }
+
+        var app = new Application();
+        var name = instance.Split('\\')[1];
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
+        try
+        {
+            using var store = new LedgerStore(Path.Combine(directory, "Data"));
+            var window = new RegisterWindow(store, directory);
+            var signal = ThreadPool.RegisterWaitForSingleObject(activate, (_, _) =>
+                app.Dispatcher.BeginInvoke(() =>
+                {
+                    if (window.WindowState == WindowState.Minimized)
+                        window.WindowState = WindowState.Normal;
+                    window.Activate();
+                }), null, Timeout.Infinite, false);
+            try
+            {
+                app.Run(window);
+            }
+            finally
+            {
+                signal.Unregister(null);
+            }
+        }
+        catch (Exception)
+        {
+            MessageBox.Show("Vehicle Register couldn't open its local data. Check that this Windows account can access the data folder, then try again.",
+                "Vehicle Register", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+}
+
+internal sealed class RegisterWindow : Window
+{
+    private const string Home = "https://vehicle-register.invalid/index.html";
+    private const int FileLimit = 20 * 1024 * 1024;
+    private readonly WebView2 web = new()
+    {
+        DefaultBackgroundColor = System.Drawing.Color.FromArgb(246, 247, 243)
+    };
+    private readonly LedgerStore store;
+    private readonly DriveBackup driveBackup;
+    private readonly Dictionary<string, PickedDocument> pending = new();
+    private PdfDocument? openPdf;
+    private IRandomAccessStream? pdfStream;
+    private int previewSession;
+    private bool backupRunning;
+
+    public RegisterWindow(LedgerStore store, string directory)
+    {
+        this.store = store;
+        driveBackup = new DriveBackup(Path.Combine(directory, "Data"));
+        Title = "Vehicle Register";
+        Width = Math.Min(1320, SystemParameters.WorkArea.Width);
+        Height = Math.Min(870, SystemParameters.WorkArea.Height);
+        MinWidth = 520;
+        MinHeight = 560;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = new SolidColorBrush(Color.FromRgb(246, 247, 243));
+        Content = web;
+        Loaded += async (_, _) => await Initialize(directory);
+        Closing += (_, e) => e.Cancel = backupRunning;
+        Closed += (_, _) =>
+        {
+            ClosePreview();
+            web.Dispose();
+        };
+    }
+
+    private async Task Initialize(string directory)
+    {
+        try
+        {
+            var options = new CoreWebView2EnvironmentOptions("--disable-background-networking");
+            var environment = await CoreWebView2Environment.CreateAsync(
+                userDataFolder: Path.Combine(directory, "WebView"), options: options);
+            await web.EnsureCoreWebView2Async(environment);
+            var browser = web.CoreWebView2;
+            browser.Settings.AreDevToolsEnabled = false;
+            browser.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            browser.Settings.AreDefaultContextMenusEnabled = false;
+            browser.Settings.IsStatusBarEnabled = false;
+            browser.Settings.IsBuiltInErrorPageEnabled = false;
+            browser.Settings.IsGeneralAutofillEnabled = false;
+            browser.Settings.IsPasswordAutosaveEnabled = false;
+            browser.SetVirtualHostNameToFolderMapping("vehicle-register.invalid",
+                Path.Combine(AppContext.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Deny);
+            browser.NavigationStarting += (_, e) => e.Cancel = e.Uri != Home;
+            browser.FrameNavigationStarting += (_, e) => e.Cancel = true;
+            browser.NewWindowRequested += (_, e) => e.Handled = true;
+            browser.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+            browser.DownloadStarting += (_, e) => e.Cancel = true;
+            browser.WebMessageReceived += OnMessage;
+            browser.Navigate(Home);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            MessageBox.Show(this, "Microsoft Edge WebView2 Runtime is required. Install the Evergreen Runtime and reopen Vehicle Register.",
+                Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            Close();
+        }
+        catch (Exception)
+        {
+            MessageBox.Show(this, "The Vehicle Register window couldn't start. Close the app and try again.",
+                Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            Close();
+        }
+    }
+
+    private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (args.Source != Home)
+            return;
+        using var message = JsonDocument.Parse(args.WebMessageAsJson);
+        var request = message.RootElement;
+        var sequence = request.GetProperty("sequence").GetInt32();
+        try
+        {
+            object? result = request.GetProperty("action").GetString() switch
+            {
+                "list" => store.List(),
+                "backupInfo" => driveBackup.GetInfo(store),
+                "browseBackup" => await BrowseBackupFolder(String(request, "folder")),
+                "writeBackup" => await RunBackup(request, restore: false),
+                "restoreBackup" => await RunBackup(request, restore: true),
+                "attach" => await AttachDocument(request),
+                "drop" => pending.Remove(String(request, "token")),
+                "save" => Save(request),
+                "preview" => await Preview(request),
+                "page" => await RenderPage(request.GetProperty("page").GetInt32(), request.GetProperty("session").GetInt32()),
+                "closePreview" => ClosePreview(),
+                _ => throw new InvalidOperationException("Unknown action.")
+            };
+            Respond(new { sequence, result });
+        }
+        catch (InvalidOperationException error)
+        {
+            Respond(new { sequence, error = error.Message });
+        }
+        catch (Exception)
+        {
+            Respond(new { sequence, error = "Vehicle Register couldn't complete this action. Check the file or try again." });
+        }
+    }
+
+    private void Respond(object response)
+    {
+        if (IsLoaded)
+            web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(response, LedgerStore.Json));
+    }
+
+    private async Task<string?> BrowseBackupFolder(string currentFolder)
+    {
+        await System.Windows.Threading.Dispatcher.Yield();
+        var picker = new OpenFolderDialog { Title = "Choose a folder in Google Drive" };
+        if (Directory.Exists(currentFolder))
+            picker.InitialDirectory = currentFolder;
+        return picker.ShowDialog(this) == true ? picker.FolderName : null;
+    }
+
+    private async Task<DriveBackupInfo> RunBackup(JsonElement request, bool restore)
+    {
+        if (backupRunning)
+            throw new InvalidOperationException("Wait for the current backup operation to finish.");
+        var folder = String(request, "folder");
+        var password = request.TryGetProperty("password", out var value) ? value.GetString() : null;
+        backupRunning = true;
+        try
+        {
+            return await Task.Run(() => restore ? driveBackup.Restore(folder, password) : driveBackup.Write(folder, password));
+        }
+        finally
+        {
+            backupRunning = false;
+        }
+    }
+
+    private async Task<object> AttachDocument(JsonElement request)
+    {
+        var encoded = String(request, "contents");
+        if (encoded.Length > ((FileLimit + 2) / 3) * 4)
+            throw new InvalidOperationException("Choose a file between 1 byte and 20 MB.");
+        var contents = Convert.FromBase64String(encoded);
+        if (contents.Length == 0 || contents.Length > FileLimit)
+            throw new InvalidOperationException("Choose a file between 1 byte and 20 MB.");
+        var name = Path.GetFileName(String(request, "name"));
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(char.IsControl))
+            throw new InvalidOperationException("Choose a file with a valid name.");
+
+        var type = DocumentType(contents);
+        if (type == "pdf")
+        {
+            using var stream = new MemoryStream(contents, false).AsRandomAccessStream();
+            await LoadPdf(stream);
+        }
+        else if (type != "webp")
+        {
+            DecodeImage(contents);
+        }
+        var token = Guid.NewGuid().ToString("N");
+        pending.Add(token, new PickedDocument(name, contents, type));
+        return new { token, name };
+    }
+
+    private Vehicle Save(JsonElement request)
+    {
+        var submission = request.GetProperty("vehicle").Deserialize<Vehicle>(LedgerStore.Json)
+            ?? throw new InvalidOperationException("Enter the vehicle details.");
+        var tokens = request.GetProperty("changes").Deserialize<Dictionary<string, string?>>()
+            ?? new Dictionary<string, string?>();
+        var changes = new Dictionary<string, PickedDocument?>();
+        foreach (var (slot, token) in tokens)
+        {
+            if (token is null)
+                changes.Add(slot, null);
+            else if (pending.TryGetValue(token, out var attachment))
+                changes.Add(slot, attachment);
+            else
+                throw new InvalidOperationException("Select the attachment again before saving.");
+        }
+        var saved = store.Save(submission, changes);
+        foreach (var token in tokens.Values.OfType<string>())
+            pending.Remove(token);
+        return saved;
+    }
+
+    private async Task<object> Preview(JsonElement request)
+    {
+        var session = ClosePreview();
+        var (name, contents, type) = request.TryGetProperty("token", out var token)
+            ? pending.GetValueOrDefault(token.GetString() ?? "")
+                ?? throw new InvalidOperationException("Select the attachment again.")
+            : GetStoredDocument(String(request, "id"), String(request, "slot"));
+        if (type == "pdf")
+        {
+            var stream = new MemoryStream(contents, false).AsRandomAccessStream();
+            try
+            {
+                var password = request.TryGetProperty("password", out var value) ? value.GetString() : null;
+                var document = await LoadPdf(stream, password);
+                if (session != previewSession)
+                    return new { };
+                if (document is null)
+                    return new { passwordRequired = true };
+                openPdf = document;
+                pdfStream = stream;
+                return new { name, pages = document.PageCount, session, image = await RenderPage(1, session) };
+            }
+            finally
+            {
+                if (pdfStream != stream)
+                    stream.Dispose();
+            }
+        }
+        var image = type == "webp" ? ImageUrl(contents, "image/webp") : ImageUrl(DecodeImage(contents), "image/png");
+        return new { name, pages = 1, session, image };
+    }
+
+    private PickedDocument GetStoredDocument(string id, string slot)
+    {
+        var document = store.GetDocument(id, slot);
+        return new PickedDocument(document.Name, document.Contents, DocumentType(document.Contents));
+    }
+
+    private async Task<string> RenderPage(int page, int session)
+    {
+        var document = openPdf;
+        if (session != previewSession || document is null || page < 1 || page > document.PageCount)
+            throw new InvalidOperationException("This PDF page is no longer open.");
+
+        using var pdfPage = document.GetPage((uint)(page - 1));
+        using var output = new InMemoryRandomAccessStream();
+        var scale = Math.Min(3, 1800 / Math.Max(pdfPage.Size.Width, pdfPage.Size.Height));
+        await pdfPage.RenderToStreamAsync(output, new PdfPageRenderOptions
+        {
+            DestinationWidth = (uint)Math.Max(1, pdfPage.Size.Width * scale),
+            DestinationHeight = (uint)Math.Max(1, pdfPage.Size.Height * scale),
+            BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.JpegEncoderId
+        });
+        using var image = new MemoryStream();
+        output.Seek(0);
+        using var result = output.AsStreamForRead();
+        await result.CopyToAsync(image);
+        return ImageUrl(image.ToArray(), "image/jpeg");
+    }
+
+    private int ClosePreview()
+    {
+        openPdf = null;
+        pdfStream?.Dispose();
+        pdfStream = null;
+        return ++previewSession;
+    }
+
+    private static async Task<PdfDocument?> LoadPdf(IRandomAccessStream stream, string? password = null)
+    {
+        try
+        {
+            var document = await PdfDocument.LoadFromStreamAsync(stream, password ?? "");
+            if (document.PageCount == 0)
+                throw new InvalidDataException();
+            return document;
+        }
+        catch (Exception error) when (error.HResult == unchecked((int)0x8007052B))
+        {
+            return null;
+        }
+        catch (Exception)
+        {
+            throw new InvalidOperationException("This PDF couldn't be opened. Choose a readable PDF file.");
+        }
+    }
+
+    private static byte[] DecodeImage(byte[] contents)
+    {
+        try
+        {
+            using var input = new MemoryStream(contents, false);
+            var frame = BitmapFrame.Create(input, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand);
+            var source = new BitmapImage();
+            input.Position = 0;
+            source.BeginInit();
+            source.StreamSource = input;
+            source.CacheOption = BitmapCacheOption.OnLoad;
+            if (frame.PixelWidth >= frame.PixelHeight)
+                source.DecodePixelWidth = Math.Min(1800, frame.PixelWidth);
+            else
+                source.DecodePixelHeight = Math.Min(1800, frame.PixelHeight);
+            source.EndInit();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using var output = new MemoryStream();
+            encoder.Save(output);
+            return output.ToArray();
+        }
+        catch (Exception)
+        {
+            throw new InvalidOperationException("This image couldn't be opened. Choose a readable image file.");
+        }
+    }
+
+    private static string DocumentType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith("%PDF-"u8))
+            return "pdf";
+        if (bytes.StartsWith("RIFF"u8) && bytes.Length > 12 && bytes[8..12].SequenceEqual("WEBP"u8))
+            return "webp";
+        if (bytes.StartsWith(new byte[] { 0xff, 0xd8, 0xff }) ||
+            bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47 }) ||
+            bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8) || bytes.StartsWith("BM"u8) ||
+            bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8))
+            return "image";
+        throw new InvalidOperationException("Choose a PDF, JPG, PNG, WebP, GIF, BMP or TIFF file.");
+    }
+
+    private static string ImageUrl(byte[] contents, string type) => $"data:{type};base64,{Convert.ToBase64String(contents)}";
+
+    private static string String(JsonElement request, string property) => request.GetProperty(property).GetString() ?? "";
+}
