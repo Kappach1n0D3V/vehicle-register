@@ -17,18 +17,16 @@
         </button>
         <span id="breadcrumb-path" hidden></span>
       </div>
-      <div class="topbar-actions">
-        <button type="button" id="storage-settings" class="button secondary" aria-label="Local data location"><span class="icon folder" aria-hidden="true"></span><span class="topbar-action-text">Local data location</span></button>
-        <button type="button" id="updates" class="button secondary" aria-label="Check for updates"><span class="icon refresh" aria-hidden="true"></span><span class="topbar-action-text">Updates</span></button>
-        <button type="button" id="theme-toggle" class="button secondary" aria-label="Switch to dark mode"><span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span><span id="theme-label" class="topbar-action-text">Dark mode</span></button>
-      </div>
+      <nav class="topbar-actions" aria-label="Main navigation">
+        <button type="button" id="inventory-tab" class="nav-tab active" aria-current="page">Inventory</button>
+        <button type="button" id="settings-tab" class="nav-tab"><span class="icon settings" aria-hidden="true"></span>Settings</button>
+      </nav>
     </header>
     <main>
       <section id="inventory-view" class="page" aria-labelledby="inventory-title">
         <header class="page-header">
           <h1 id="inventory-title">Vehicle inventory</h1>
           <div class="page-actions">
-            <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Backup &amp; restore</button>
             <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
           </div>
         </header>
@@ -90,6 +88,58 @@
           </div>
           <div class="records-footer" id="records-count" aria-live="polite"></div>
         </section>
+      </section>
+      <section id="settings-view" class="page settings-page" aria-labelledby="settings-title" hidden>
+        <header class="page-header">
+          <h1 id="settings-title">Settings</h1>
+        </header>
+        <div class="settings-list">
+          <section class="panel settings-panel" aria-labelledby="general-settings-title">
+            <h2 id="general-settings-title">General</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3 id="startup-label">Open at Windows sign-in</h3>
+                <p>Launch Vehicle Register automatically when you sign in to Windows.</p>
+                <p id="startup-status" class="setting-status" role="status"></p>
+              </div>
+              <button type="button" id="startup-toggle" class="setting-switch" role="switch" aria-labelledby="startup-label" aria-checked="false" disabled><span></span></button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3 id="theme-label">Dark mode</h3>
+                <p>Use a darker appearance throughout Vehicle Register.</p>
+              </div>
+              <button type="button" id="theme-toggle" class="setting-switch" role="switch" aria-labelledby="theme-label" aria-checked="false"><span></span></button>
+            </div>
+          </section>
+          <section class="panel settings-panel" aria-labelledby="data-settings-title">
+            <h2 id="data-settings-title">Data &amp; backup</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>Local data location</h3>
+                <p id="settings-storage-folder">Checking data folder…</p>
+              </div>
+              <button type="button" id="storage-settings" class="button secondary" aria-label="Local data location"><span class="icon folder" aria-hidden="true"></span>Change folder</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>Backup &amp; restore</h3>
+                <p>Save or restore encrypted backups in a local folder or Google Drive.</p>
+              </div>
+              <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Backup &amp; restore</button>
+            </div>
+          </section>
+          <section class="panel settings-panel" aria-labelledby="software-settings-title">
+            <h2 id="software-settings-title">Software</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>Software updates</h3>
+                <p id="settings-version">Check GitHub for the latest release.</p>
+              </div>
+              <button type="button" id="updates" class="button secondary" aria-label="Check for updates"><span class="icon refresh" aria-hidden="true"></span>Check for updates</button>
+            </div>
+          </section>
+        </div>
       </section>
       <section id="detail-view" class="page" aria-label="Vehicle details" hidden></section>
       <section id="form-view" class="page" aria-labelledby="form-title" hidden>

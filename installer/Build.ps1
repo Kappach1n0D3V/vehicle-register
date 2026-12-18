@@ -21,7 +21,8 @@ $compilerArgs = @(
     '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', "/out:$setup",
     "/win32icon:$icon", "/resource:$payload,VehicleRegister.zip", '/reference:Microsoft.CSharp.dll',
     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
-    '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', (Join-Path $PSScriptRoot 'Setup.cs')
+    '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', (Join-Path $PSScriptRoot 'Setup.cs'),
+    (Join-Path $root 'StartupRegistration.cs')
 )
 & $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Vehicle Register Setup build failed.' }

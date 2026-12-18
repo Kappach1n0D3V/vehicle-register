@@ -159,6 +159,9 @@ internal sealed class RegisterWindow : Window
             {
                 "list" => store.List(),
                 "theme" => ApplyTheme(request.GetProperty("dark").GetBoolean()),
+                "startupInfo" => await Task.Run(StartupRegistration.IsEnabled),
+                "setStartup" => await SetStartup(request.GetProperty("enabled").GetBoolean()),
+                "appVersion" => updater.CurrentVersion,
                 "checkUpdate" => await CheckUpdate(),
                 "installUpdate" => await InstallUpdate(),
                 "openReleases" => OpenReleases(),
@@ -211,6 +214,21 @@ internal sealed class RegisterWindow : Window
             ? System.Drawing.Color.FromArgb(17, 26, 22)
             : System.Drawing.Color.FromArgb(246, 247, 243);
         return true;
+    }
+
+    private async Task<bool> SetStartup(bool enabled)
+    {
+        if (backupRunning)
+            throw new InvalidOperationException("Wait for the current operation to finish.");
+        backupRunning = true;
+        try
+        {
+            return await Task.Run(() => StartupRegistration.SetEnabled(Environment.ProcessPath!, enabled));
+        }
+        finally
+        {
+            backupRunning = false;
+        }
     }
 
     private async Task<UpdateInfo> CheckUpdate()

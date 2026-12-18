@@ -57,6 +57,7 @@ let restoreMode = false;
 let backupBusy = false;
 let storageBusy = false;
 let updateBusy = false;
+let startupBusy = false;
 
 native.addEventListener("message", ({ data }) => {
   const request = requests.get(data.sequence);
@@ -105,12 +106,17 @@ function toast(message, error = false) {
 
 function showView(next, path = "") {
   view = next;
-  for (const name of ["inventory", "detail", "form"])
+  for (const name of ["inventory", "detail", "form", "settings"])
     $(name + "-view").hidden = name !== next;
   $("breadcrumb-path").textContent = path;
   $("breadcrumb-path").hidden = !path;
-  $("storage-settings").hidden = next !== "inventory";
-  $("updates").hidden = next !== "inventory";
+  for (const name of ["inventory", "settings"]) {
+    const tab = $(name + "-tab");
+    const active = name === (next === "settings" ? "settings" : "inventory");
+    tab.classList.toggle("active", active);
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
   window.scrollTo(0, 0);
 }
 
@@ -602,6 +608,8 @@ async function movePage(offset) {
 }
 
 $("breadcrumb-home").addEventListener("click", () => openInventory());
+$("inventory-tab").addEventListener("click", () => openInventory());
+$("settings-tab").addEventListener("click", () => void openSettings());
 $("add-vehicle").addEventListener("click", () => openForm());
 for (const stat of document.querySelectorAll(".stat"))
   stat.addEventListener("click", () => {
@@ -876,6 +884,7 @@ storageForm.addEventListener("submit", async event => {
   try {
     const info = await invoke("moveStorage", { folder: storageFolder.value });
     storageFolder.value = info.folder;
+    $("settings-storage-folder").textContent = info.folder;
     backupMessage("storage-status", info.previousCopyRetained
       ? "Data location updated. An encrypted copy remains in the previous folder."
       : "Data location saved.");
@@ -890,14 +899,72 @@ storageForm.addEventListener("submit", async event => {
 function applyTheme(theme, remember = false) {
   const dark = theme === "dark";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("theme-icon").textContent = dark ? "☀" : "☾";
-  $("theme-label").textContent = dark ? "Light mode" : "Dark mode";
-  $("theme-toggle").setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  $("theme-toggle").setAttribute("aria-checked", String(dark));
   if (remember) {
     try { localStorage.setItem("vehicle-register-theme", theme); } catch {}
   }
   void invoke("theme", { dark }).catch(() => {});
 }
+
+function showStartupState(enabled) {
+  $("startup-toggle").setAttribute("aria-checked", String(enabled));
+  $("startup-status").classList.remove("error");
+  $("startup-status").textContent = enabled ? "On" : "Off";
+}
+
+async function refreshStartup() {
+  if (startupBusy) return;
+  startupBusy = true;
+  $("startup-toggle").disabled = true;
+  $("startup-status").classList.remove("error");
+  $("startup-status").textContent = "Checking Windows startup…";
+  try {
+    showStartupState(await invoke("startupInfo"));
+  } catch (error) {
+    $("startup-status").classList.add("error");
+    $("startup-status").textContent = error.message;
+  } finally {
+    startupBusy = false;
+    $("startup-toggle").disabled = false;
+  }
+}
+
+async function openSettings() {
+  if (!abandonForm(true)) return;
+  current = null;
+  hideSuggestions();
+  showView("settings");
+  focusHeading($("settings-title"));
+  void refreshStartup();
+  try {
+    const [storage, version] = await Promise.all([invoke("storageInfo"), invoke("appVersion")]);
+    $("settings-storage-folder").textContent = storage.folder;
+    $("settings-version").textContent = "Installed version " + version;
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+$("startup-toggle").addEventListener("click", async () => {
+  if (startupBusy) return;
+  startupBusy = true;
+  $("startup-toggle").disabled = true;
+  $("startup-status").textContent = "Saving startup setting…";
+  const enabled = $("startup-toggle").getAttribute("aria-checked") !== "true";
+  try {
+    showStartupState(await invoke("setStartup", { enabled }));
+  } catch (error) {
+    try {
+      showStartupState(await invoke("startupInfo"));
+    } catch {}
+    toast(error.message, true);
+    $("startup-status").classList.add("error");
+    $("startup-status").textContent = error.message;
+  } finally {
+    startupBusy = false;
+    $("startup-toggle").disabled = false;
+  }
+});
 
 function setUpdateBusy(busy) {
   updateBusy = busy;

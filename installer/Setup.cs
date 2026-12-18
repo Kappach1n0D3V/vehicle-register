@@ -4,11 +4,10 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using VehicleRegister;
 
 internal static class Setup
 {
@@ -118,56 +117,10 @@ internal static class Setup
                 }
             }
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            CreateShortcut(Path.Combine(desktop, ShortcutName), executable);
-            ConfigureStartup(executable);
+            StartupRegistration.CreateShortcut(Path.Combine(desktop, ShortcutName), executable);
+            StartupRegistration.ConfigureForInstall(executable);
             return executable;
         }
-    }
-
-    private static void ConfigureStartup(string executable)
-    {
-        var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), ShortcutName);
-        try
-        {
-            using (var identity = WindowsIdentity.GetCurrent())
-            {
-                dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
-                service.Connect();
-                dynamic root = service.GetFolder("\\");
-                dynamic definition = service.NewTask(0);
-                var account = identity.Name;
-                definition.RegistrationInfo.Description = "Open Vehicle Register when this Windows user signs in.";
-                definition.Principal.UserId = account;
-                definition.Principal.LogonType = 3;
-                definition.Settings.ExecutionTimeLimit = "PT0S";
-                definition.Settings.DisallowStartIfOnBatteries = false;
-                definition.Settings.StopIfGoingOnBatteries = false;
-                dynamic trigger = definition.Triggers.Create(9);
-                trigger.UserId = account;
-                trigger.Delay = "PT10S";
-                dynamic action = definition.Actions.Create(0);
-                action.Path = executable;
-                action.WorkingDirectory = Path.GetDirectoryName(executable);
-                root.RegisterTaskDefinition(AppName + " (" + Environment.UserName + ")", definition, 6, account, null, 3, null);
-            }
-            if (File.Exists(shortcut)) File.Delete(shortcut);
-        }
-        catch (COMException)
-        {
-            CreateShortcut(shortcut, executable);
-        }
-    }
-
-    private static void CreateShortcut(string path, string executable)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic shortcut = shell.CreateShortcut(path);
-        shortcut.TargetPath = executable;
-        shortcut.WorkingDirectory = Path.GetDirectoryName(executable);
-        shortcut.Description = AppName;
-        shortcut.IconLocation = executable + ",0";
-        shortcut.Save();
     }
 
     private static void RemoveTemporaryFolder(string folder)
