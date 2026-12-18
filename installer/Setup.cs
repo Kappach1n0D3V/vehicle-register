@@ -19,6 +19,10 @@ internal static class Setup
     [STAThread]
     private static int Main(string[] arguments)
     {
+        var previousIndex = Array.IndexOf(arguments, "--wait-for-exit");
+        int previousId = 0;
+        if (previousIndex >= 0 && previousIndex + 1 < arguments.Length)
+            int.TryParse(arguments[previousIndex + 1], out previousId);
         if (Array.IndexOf(arguments, "--install-only") >= 0)
         {
             try
@@ -53,7 +57,11 @@ internal static class Setup
             {
                 try
                 {
-                    var executable = await Task.Run((Func<string>)Install);
+                    var executable = await Task.Run((Func<string>)(() =>
+                    {
+                        WaitForPrevious(previousId);
+                        return Install();
+                    }));
                     Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable) });
                 }
                 catch (Exception error)
@@ -66,6 +74,21 @@ internal static class Setup
             Application.Run(window);
             return exitCode;
         }
+    }
+
+    private static void WaitForPrevious(int processId)
+    {
+        if (processId <= 0)
+            return;
+        try
+        {
+            using (var previous = Process.GetProcessById(processId))
+            {
+                if (previous.ProcessName == "VehicleRegister" && !previous.WaitForExit(30000))
+                    throw new IOException("Close Vehicle Register before installing the update.");
+            }
+        }
+        catch (ArgumentException) { }
     }
 
     private static string Install()

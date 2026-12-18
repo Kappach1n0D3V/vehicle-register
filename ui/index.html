@@ -17,17 +17,44 @@
         </button>
         <span id="breadcrumb-path" hidden></span>
       </div>
-      <button type="button" id="storage-settings" class="button secondary"><span class="icon folder" aria-hidden="true"></span>Local data location</button>
+      <div class="topbar-actions">
+        <button type="button" id="storage-settings" class="button secondary" aria-label="Local data location"><span class="icon folder" aria-hidden="true"></span><span class="topbar-action-text">Local data location</span></button>
+        <button type="button" id="updates" class="button secondary" aria-label="Check for updates"><span class="icon refresh" aria-hidden="true"></span><span class="topbar-action-text">Updates</span></button>
+        <button type="button" id="theme-toggle" class="button secondary" aria-label="Switch to dark mode"><span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span><span id="theme-label" class="topbar-action-text">Dark mode</span></button>
+      </div>
     </header>
     <main>
       <section id="inventory-view" class="page" aria-labelledby="inventory-title">
         <header class="page-header">
-          <div><h1 id="inventory-title">Vehicle inventory</h1><p>Find a vehicle, check its status, or open its documents.</p></div>
+          <h1 id="inventory-title">Vehicle inventory</h1>
           <div class="page-actions">
             <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Backup &amp; restore</button>
             <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
           </div>
         </header>
+        <section class="search-panel" aria-labelledby="find-title">
+          <h2 id="find-title">Find a vehicle</h2>
+          <div class="search-tools">
+            <div class="search-wrap">
+              <div class="search-box">
+                <span class="icon search" aria-hidden="true"></span>
+                <input type="search" id="query" placeholder="Search by vehicle number, name or phone number"
+                       role="combobox" aria-label="Find a vehicle" aria-autocomplete="list"
+                       aria-controls="suggestions" aria-expanded="false" autocomplete="off">
+                <kbd>Ctrl F</kbd>
+              </div>
+              <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
+            </div>
+            <select id="search-field" aria-label="Search field">
+              <option value="all">All fields</option>
+              <option value="number">Vehicle number</option>
+              <option value="ownerName">Owner name</option>
+              <option value="ownerPhone">Owner phone</option>
+              <option value="buyerName">Buyer name</option>
+              <option value="buyerPhone">Buyer phone</option>
+            </select>
+          </div>
+        </section>
         <div class="stats" aria-label="Vehicle counts">
           <button type="button" class="stat total selected" data-filter="all" aria-pressed="true">
             <span class="stat-icon icon car" aria-hidden="true"></span>
@@ -48,26 +75,6 @@
         <section class="panel records" aria-labelledby="records-title">
           <div class="records-header">
             <h2 id="records-title">All vehicles</h2>
-            <div class="search-tools">
-              <div class="search-wrap">
-                <div class="search-box">
-                  <span class="icon search" aria-hidden="true"></span>
-                  <input type="search" id="query" placeholder="Name, phone or vehicle number"
-                         role="combobox" aria-label="Find a vehicle" aria-autocomplete="list"
-                         aria-controls="suggestions" aria-expanded="false" autocomplete="off">
-                  <kbd>Ctrl F</kbd>
-                </div>
-                <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
-              </div>
-              <select id="search-field" aria-label="Search field">
-                <option value="all">All fields</option>
-                <option value="number">Vehicle number</option>
-                <option value="ownerName">Owner name</option>
-                <option value="ownerPhone">Owner phone</option>
-                <option value="buyerName">Buyer name</option>
-                <option value="buyerPhone">Buyer phone</option>
-              </select>
-            </div>
           </div>
           <div class="table-scroll">
             <table>
@@ -192,6 +199,22 @@
         <button type="submit" id="move-storage" class="button primary">Save location</button>
       </footer>
     </form>
+  </dialog>
+  <dialog id="update-dialog" class="backup-dialog" aria-labelledby="update-title">
+    <header class="viewer-header">
+      <h2 id="update-title">Software updates</h2>
+      <button type="button" id="close-update" class="icon-button" aria-label="Close updates"><span class="icon close" aria-hidden="true"></span></button>
+    </header>
+    <div class="backup-body">
+      <p id="update-version"></p>
+      <p id="update-status" role="status"></p>
+      <p id="update-error" role="alert" hidden></p>
+      <button type="button" id="open-releases" class="text-button release-link">Open GitHub releases</button>
+    </div>
+    <footer class="viewer-footer">
+      <button type="button" id="check-update" class="button secondary">Check again</button>
+      <button type="button" id="install-update" class="button primary" hidden>Install update</button>
+    </footer>
   </dialog>
   <dialog id="document-viewer" class="document-viewer" aria-labelledby="viewer-title">
     <header class="viewer-header">

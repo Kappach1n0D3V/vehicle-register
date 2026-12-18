@@ -1,4 +1,6 @@
 using System.IO;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -73,6 +75,7 @@ internal sealed class RegisterWindow : Window
         DefaultBackgroundColor = System.Drawing.Color.FromArgb(246, 247, 243)
     };
     private readonly LocalStorage storage;
+    private readonly UpdateService updater;
     private LedgerStore store => storage.Store;
     private DriveBackup driveBackup => new(storage.Folder);
     private readonly Dictionary<string, PickedDocument> pending = new();
@@ -84,6 +87,7 @@ internal sealed class RegisterWindow : Window
     public RegisterWindow(LocalStorage storage, string directory)
     {
         this.storage = storage;
+        updater = new UpdateService(directory);
         Title = "Vehicle Register";
         Width = Math.Min(1320, SystemParameters.WorkArea.Width);
         Height = Math.Min(870, SystemParameters.WorkArea.Height);
@@ -98,6 +102,7 @@ internal sealed class RegisterWindow : Window
         {
             ClosePreview();
             web.Dispose();
+            updater.Dispose();
         };
     }
 
@@ -153,6 +158,10 @@ internal sealed class RegisterWindow : Window
             object? result = request.GetProperty("action").GetString() switch
             {
                 "list" => store.List(),
+                "theme" => ApplyTheme(request.GetProperty("dark").GetBoolean()),
+                "checkUpdate" => await CheckUpdate(),
+                "installUpdate" => await InstallUpdate(),
+                "openReleases" => OpenReleases(),
                 "backupInfo" => driveBackup.GetInfo(store),
                 "storageInfo" => new StorageInfo(storage.Folder),
                 "moveStorage" => await MoveStorage(String(request, "folder")),
@@ -186,6 +195,68 @@ internal sealed class RegisterWindow : Window
             web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(response, LedgerStore.Json));
     }
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref uint value, uint size);
+
+    private bool ApplyTheme(bool dark)
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        uint mode = dark ? 1u : 0u;
+        uint caption = dark ? 0x22291c : uint.MaxValue;
+        uint text = dark ? 0xebf0e8 : uint.MaxValue;
+        DwmSetWindowAttribute(handle, 20, ref mode, sizeof(uint));
+        DwmSetWindowAttribute(handle, 35, ref caption, sizeof(uint));
+        DwmSetWindowAttribute(handle, 36, ref text, sizeof(uint));
+        web.DefaultBackgroundColor = dark
+            ? System.Drawing.Color.FromArgb(17, 26, 22)
+            : System.Drawing.Color.FromArgb(246, 247, 243);
+        return true;
+    }
+
+    private async Task<UpdateInfo> CheckUpdate()
+    {
+        if (backupRunning)
+            throw new InvalidOperationException("Wait for the current operation to finish.");
+        backupRunning = true;
+        try
+        {
+            return await updater.CheckAsync();
+        }
+        finally
+        {
+            backupRunning = false;
+        }
+    }
+
+    private async Task<bool> InstallUpdate()
+    {
+        if (backupRunning)
+            throw new InvalidOperationException("Wait for the current operation to finish.");
+        backupRunning = true;
+        try
+        {
+            var installer = await updater.DownloadAsync();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = installer,
+                Arguments = "--wait-for-exit " + Environment.ProcessId,
+                WorkingDirectory = Path.GetDirectoryName(installer),
+                UseShellExecute = true
+            });
+            _ = Dispatcher.BeginInvoke(Close);
+            return true;
+        }
+        finally
+        {
+            backupRunning = false;
+        }
+    }
+
+    private static bool OpenReleases()
+    {
+        Process.Start(new ProcessStartInfo(UpdateService.ReleasesPage) { UseShellExecute = true });
+        return true;
+    }
     private async Task<string?> BrowseFolder(string currentFolder)
     {
         await System.Windows.Threading.Dispatcher.Yield();

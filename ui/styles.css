@@ -39,6 +39,7 @@ button, a, input, select { -webkit-tap-highlight-color: transparent; }
 .upload::before { content: "\e898"; }
 .folder::before { content: "\e8b7"; }
 .camera::before { content: "\e722"; }
+.refresh::before { content: "\e895"; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; color: #172e23; font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
 .brand-icon { width: 33px; height: 33px; border-radius: 9px; color: #d8f3e4; background: #174d3a; font-size: 18px; }
@@ -55,6 +56,8 @@ button, a, input, select { -webkit-tap-highlight-color: transparent; }
   border-bottom: 1px solid var(--line);
 }
 .breadcrumb { display: flex; align-items: center; gap: 11px; min-width: 0; white-space: nowrap; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.theme-icon { font: 19px/1 "Segoe UI Symbol", "Segoe UI", sans-serif; }
 #breadcrumb-path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 #breadcrumb-path:not([hidden])::before { content: "/"; color: #788b7e; margin-right: 11px; }
 .text-button { border: 0; padding: 3px 0; background: none; color: var(--green); font-weight: 650; }
@@ -126,31 +129,34 @@ h3 { font-size: 15px; font-weight: 650; }
 
 .panel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--white); box-shadow: 0 2px 4px #1c392006; }
 .records-header { display: flex; justify-content: space-between; align-items: center; gap: 15px; padding: 16px 18px; }
-.search-tools { display: flex; align-items: stretch; gap: 8px; width: min(100%, 465px); }
+.search-panel { padding: 16px 18px 18px; margin-bottom: 18px; background: #edf5ee; border: 1px solid #b2cdb9; border-radius: 12px; }
+.search-panel h2 { color: #234f3a; margin-bottom: 10px; }
+.search-tools { display: flex; align-items: stretch; gap: 10px; width: 100%; }
 .search-wrap { position: relative; flex: 1; min-width: 0; }
 .search-box {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 39px;
-  padding: 0 9px 0 12px;
-  border: 1px solid #dbe5db;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid #8ab39a;
   border-radius: 8px;
-  background: #fcfdfa;
-  color: #536d5d;
+  background: #fff;
+  color: #246b4f;
 }
+.search-box > .icon { font-size: 20px; }
 .search-box:focus-within { border-color: #369375; outline: 2px solid #d6ede1; }
-.search-box input { flex: 1; width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: transparent; color: #172520; }
+.search-box input { flex: 1; width: 100%; min-width: 0; padding: 10px 0; border: 0; outline: 0; background: transparent; color: #172520; font-size: 16px; }
 .search-box input:focus-visible { outline: none; }
 .search-box input::placeholder, .field input::placeholder { color: #67766d; }
 kbd { white-space: nowrap; border: 1px solid #dfe7dc; border-radius: 4px; padding: 0 4px; font: 11px/1.6 "Segoe UI", sans-serif; }
 .search-tools select {
-  min-width: 114px;
-  max-width: 148px;
-  padding: 0 8px;
+  min-width: 160px;
+  max-width: 184px;
+  padding: 0 12px;
   color: #354f40;
   background: #fff;
-  border: 1px solid #dbe5db;
+  border: 1px solid #b5cdbb;
   border-radius: 8px;
 }
 .suggestions {
@@ -268,8 +274,9 @@ tbody tr:hover { background: #f8fbf7; cursor: pointer; }
 .backup-body small { display: block; margin-top: 6px; color: var(--muted); }
 .backup-folder { display: flex; align-items: end; gap: 7px; }
 .backup-folder .field { flex: 1; }
-#backup-error, #storage-error { color: #a02830; }
+#backup-error, #storage-error, #update-error { color: #a02830; }
 #backup-status, #storage-status { overflow-wrap: anywhere; }
+.release-link { justify-self: start; }
 .toast { position: fixed; z-index: 4; right: 22px; bottom: 18px; max-width: min(440px, calc(100% - 44px)); padding: 12px 15px; color: #fff; background: #1a503d; border: 1px solid #4c7e67; border-radius: 8px; box-shadow: 0 4px 16px #16332326; }
 .toast.error { background: #79323a; border-color: #994e56; }
 
@@ -291,9 +298,78 @@ tbody tr:hover { background: #f8fbf7; cursor: pointer; }
 }
 @media (max-width: 660px) {
   .topbar { min-height: 50px; }
+  .topbar-actions .button { min-width: 36px; padding-inline: 9px; }
+  .topbar-action-text { display: none; }
   .page { padding-top: 20px; }
   .page-header { align-items: flex-start; flex-wrap: wrap; }
   .page-header p { font-size: 13px; }
   .stats { gap: 8px; }
+  .search-panel { padding: 13px; }
+  .search-tools select { min-width: 120px; max-width: 145px; padding-inline: 7px; }
+  .search-box { padding-inline: 10px; }
+  .search-box input { font-size: 14px; }
   kbd { display: none; }
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  color: #e8f0eb;
+  background: #111a16;
+  --muted: #afc3b6;
+  --line: #34463b;
+  --green: #8bd7af;
+  --green-dark: #b2e5c8;
+  --soft-green: #253c30;
+  --white: #1c2922;
+}
+
+:root[data-theme="dark"] :focus-visible { outline-color: #8bd7af; }
+:root[data-theme="dark"] :is(.topbar, .stat, .secondary, .photo-card, .document-viewer, .backup-dialog, .suggestions) {
+  background: var(--white);
+  color: #e8f0eb;
+  border-color: var(--line);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .brand { color: #e8f0eb; }
+:root[data-theme="dark"] .brand-icon { background: #315a43; color: #c6e9d1; }
+:root[data-theme="dark"] .primary { background: #80ca9f; border-color: #80ca9f; color: #10291c; }
+:root[data-theme="dark"] .primary:hover:not(:disabled) { background: #a4dfbb; border-color: #a4dfbb; }
+:root[data-theme="dark"] :is(.secondary:hover:not(:disabled), .icon-button:hover:not(:disabled)) { background: #2b4235; border-color: #5a826a; }
+:root[data-theme="dark"] .icon-button { background: #23332a; color: #c4e2cf; border-color: var(--line); }
+:root[data-theme="dark"] .search-panel { background: #20352a; border-color: #507d63; }
+:root[data-theme="dark"] .search-panel h2 { color: #bce9d0; }
+:root[data-theme="dark"] :is(.search-box, .search-tools select, .field input, .field select) {
+  background: #131f19;
+  color: #e8f0eb;
+  border-color: #45634f;
+}
+:root[data-theme="dark"] .search-box { border-color: #6ea585; }
+:root[data-theme="dark"] .search-box > .icon { color: #9ddbb6; }
+:root[data-theme="dark"] .search-box:focus-within { border-color: #9ddbb6; outline-color: #395e48; }
+:root[data-theme="dark"] .search-box input { color: #e8f0eb; }
+:root[data-theme="dark"] .search-box input::placeholder,
+:root[data-theme="dark"] .field input::placeholder { color: #a1b7a9; }
+:root[data-theme="dark"] kbd { border-color: #496354; color: #b1cab9; }
+:root[data-theme="dark"] .stat.selected { background: #243e30; border-color: #619075; }
+:root[data-theme="dark"] .stat:hover { border-color: #78a488; }
+:root[data-theme="dark"] :is(.stat-info span, th, .field, .status-field legend, .status-field label) { color: #c4d7cb; }
+:root[data-theme="dark"] .stat-icon { background: #294937; color: #9ddbb6; }
+:root[data-theme="dark"] .stock .stat-icon { background: #293e56; color: #a7c5ed; }
+:root[data-theme="dark"] .sold .stat-icon { background: #443b29; color: #efd492; }
+:root[data-theme="dark"] :is(.stat-arrow, .docs-count .icon, .table-open) { color: #91b8a0; }
+:root[data-theme="dark"] .panel { box-shadow: none; }
+:root[data-theme="dark"] :is(.suggestions li:hover, .suggestions li[aria-selected="true"], tbody tr:hover) { background: #263d30; }
+:root[data-theme="dark"] th { background: #24352b; }
+:root[data-theme="dark"] td { border-color: #2f4035; color: #d7e4dc; }
+:root[data-theme="dark"] .record-number { color: #a6e0bd; }
+:root[data-theme="dark"] .badge { background: #294635; color: #bde8ca; }
+:root[data-theme="dark"] .badge.sold { background: #443921; color: #efd597; }
+:root[data-theme="dark"] .empty-icon { background: #284234; color: #a2d6b5; border-color: #3a5a47; }
+:root[data-theme="dark"] :is(.document-row, .status-field label) { border-color: #3a5042; }
+:root[data-theme="dark"] .status-field label:has(:checked) { background: #284234; border-color: #699078; }
+:root[data-theme="dark"] .document-row > .icon { background: #2b4435; color: #a3d6b6; }
+:root[data-theme="dark"] .photo-thumb { background: #17251d; color: #8aae98; }
+:root[data-theme="dark"] .detail-fields div { background: #23352a; }
+:root[data-theme="dark"] .detail-fields dd { color: #dfebe3; }
+:root[data-theme="dark"] .viewer-body { background: #131f19; }
+:root[data-theme="dark"] :is(#form-error, #backup-error, #storage-error, #update-error) { color: #ffb2b0; }

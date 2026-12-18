@@ -15,6 +15,7 @@ const backupTarget = $("backup-target");
 const storageDialog = $("storage-dialog");
 const storageForm = $("storage-form");
 const storageFolder = $("storage-folder");
+const updateDialog = $("update-dialog");
 const numberFormat = new Intl.NumberFormat("en-IN");
 const searchable = {
   number: "Vehicle number", ownerName: "Owner name", ownerPhone: "Owner phone",
@@ -27,7 +28,7 @@ const documentLabels = {
 const photoSlots = ["photoFront", "photoRear", "photoLeft", "photoRight"];
 const imageExtensions = ".jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff";
 const placeholders = {
-  all: "Name, phone or vehicle number", number: "Search vehicle numbers",
+  all: "Search by vehicle number, name or phone number", number: "Search vehicle numbers",
   ownerName: "Search owner names", ownerPhone: "Search owner phone numbers",
   buyerName: "Search buyer names", buyerPhone: "Search buyer phone numbers"
 };
@@ -55,6 +56,7 @@ let backupFolders = {};
 let restoreMode = false;
 let backupBusy = false;
 let storageBusy = false;
+let updateBusy = false;
 
 native.addEventListener("message", ({ data }) => {
   const request = requests.get(data.sequence);
@@ -108,6 +110,7 @@ function showView(next, path = "") {
   $("breadcrumb-path").textContent = path;
   $("breadcrumb-path").hidden = !path;
   $("storage-settings").hidden = next !== "inventory";
+  $("updates").hidden = next !== "inventory";
   window.scrollTo(0, 0);
 }
 
@@ -648,7 +651,7 @@ query.addEventListener("keydown", event => {
   query.setAttribute("aria-activedescendant", "suggestion-" + choiceIndex);
 });
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f" && !viewer.open && !backupDialog.open && !storageDialog.open) {
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f" && !viewer.open && !backupDialog.open && !storageDialog.open && !updateDialog.open) {
     event.preventDefault();
     openInventory(false, true);
   }
@@ -882,6 +885,82 @@ storageForm.addEventListener("submit", async event => {
   } finally {
     setStorageBusy(false);
   }
+});
+
+function applyTheme(theme, remember = false) {
+  const dark = theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme-icon").textContent = dark ? "☀" : "☾";
+  $("theme-label").textContent = dark ? "Light mode" : "Dark mode";
+  $("theme-toggle").setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  if (remember) {
+    try { localStorage.setItem("vehicle-register-theme", theme); } catch {}
+  }
+  void invoke("theme", { dark }).catch(() => {});
+}
+
+function setUpdateBusy(busy) {
+  updateBusy = busy;
+  for (const id of ["close-update", "check-update", "install-update", "open-releases"])
+    $(id).disabled = busy;
+}
+
+async function checkUpdate() {
+  if (updateBusy) return;
+  setUpdateBusy(true);
+  $("install-update").hidden = true;
+  backupMessage("update-error", "");
+  backupMessage("update-status", "Checking GitHub for updates…");
+  try {
+    const info = await invoke("checkUpdate");
+    $("update-version").textContent = "Installed version " + info.currentVersion;
+    backupMessage("update-status", info.available
+      ? "Version " + info.latestVersion + " is available."
+      : "Vehicle Register is up to date. Latest release " + info.latestVersion + ".");
+    $("install-update").hidden = !info.available;
+  } catch (error) {
+    backupMessage("update-status", "");
+    backupMessage("update-error", error.message);
+  } finally {
+    setUpdateBusy(false);
+  }
+}
+
+$("updates").addEventListener("click", () => {
+  if (updateDialog.open) return;
+  $("update-version").textContent = "";
+  $("install-update").hidden = true;
+  updateDialog.showModal();
+  void checkUpdate();
+});
+$("close-update").addEventListener("click", () => updateDialog.close());
+updateDialog.addEventListener("cancel", event => {
+  if (updateBusy) event.preventDefault();
+});
+$("check-update").addEventListener("click", () => void checkUpdate());
+$("open-releases").addEventListener("click", async () => {
+  try { await invoke("openReleases"); }
+  catch (error) { backupMessage("update-error", error.message); }
+});
+$("install-update").addEventListener("click", async () => {
+  if (updateBusy) return;
+  setUpdateBusy(true);
+  backupMessage("update-error", "");
+  backupMessage("update-status", "Downloading and verifying the installer. Vehicle Register will reopen after the update.");
+  try {
+    await invoke("installUpdate");
+  } catch (error) {
+    backupMessage("update-status", "");
+    backupMessage("update-error", error.message);
+    setUpdateBusy(false);
+  }
+});
+
+let initialTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+try { initialTheme = localStorage.getItem("vehicle-register-theme") || initialTheme; } catch {}
+applyTheme(initialTheme);
+$("theme-toggle").addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
 });
 
 void loadInventory();
