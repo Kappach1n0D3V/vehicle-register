@@ -11,14 +11,21 @@ const viewerImage = $("viewer-image");
 const backupDialog = $("backup-dialog");
 const backupForm = $("backup-form");
 const backupFolder = $("backup-folder");
+const backupTarget = $("backup-target");
+const storageDialog = $("storage-dialog");
+const storageForm = $("storage-form");
+const storageFolder = $("storage-folder");
 const numberFormat = new Intl.NumberFormat("en-IN");
 const searchable = {
   number: "Vehicle number", ownerName: "Owner name", ownerPhone: "Owner phone",
   buyerName: "Buyer name", buyerPhone: "Buyer phone"
 };
 const documentLabels = {
-  ownerAadhaar: "Owner Aadhaar", noc: "NOC", rc: "RC book", buyerAadhaar: "Buyer Aadhaar"
+  ownerAadhaar: "Owner Aadhaar", noc: "NOC", rc: "RC book", buyerAadhaar: "Buyer Aadhaar",
+  photoFront: "Front photo", photoRear: "Rear photo", photoLeft: "Left side photo", photoRight: "Right side photo"
 };
+const photoSlots = ["photoFront", "photoRear", "photoLeft", "photoRight"];
+const imageExtensions = ".jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff";
 const placeholders = {
   all: "Name, phone or vehicle number", number: "Search vehicle numbers",
   ownerName: "Search owner names", ownerPhone: "Search owner phone numbers",
@@ -44,8 +51,10 @@ let previewOptions = null;
 let previewEpoch = 0;
 let toastTimer;
 let backupInfo;
+let backupFolders = {};
 let restoreMode = false;
 let backupBusy = false;
+let storageBusy = false;
 
 native.addEventListener("message", ({ data }) => {
   const request = requests.get(data.sequence);
@@ -98,6 +107,7 @@ function showView(next, path = "") {
     $(name + "-view").hidden = name !== next;
   $("breadcrumb-path").textContent = path;
   $("breadcrumb-path").hidden = !path;
+  $("storage-settings").hidden = next !== "inventory";
   window.scrollTo(0, 0);
 }
 
@@ -176,11 +186,14 @@ function makeRow(vehicle) {
   status.append(statusBadge(vehicle.status));
   const documents = element("td");
   const count = element("span", "docs-count");
-  count.append(icon("document"), element("span", "", Object.keys(vehicle.documents).length));
+  const photos = element("td");
+  const photoCount = Object.keys(vehicle.documents).filter(slot => photoSlots.includes(slot)).length;
+  count.append(icon("document"), element("span", "", Object.keys(vehicle.documents).length - photoCount));
   documents.append(count);
+  photos.append(element("span", "docs-count", photoCount + " / 4"));
   const open = element("td", "table-open");
   open.append(icon("right"));
-  row.append(summary, owner, buyer, status, documents, open);
+  row.append(summary, owner, buyer, status, documents, photos, open);
   row.addEventListener("click", () => openDetail(vehicle));
   return row;
 }
@@ -323,6 +336,12 @@ function openDetail(vehicle) {
     documents.append(documentRow(slot, vehicle.documents[slot], false));
   ownerPanel.append(documents);
   grid.append(vehiclePanel, ownerPanel);
+  const photoPanel = detailPanel("Vehicle photos", "camera", []);
+  photoPanel.classList.add("photo-panel");
+  const photoGrid = element("div", "photo-grid");
+  for (const slot of photoSlots)
+    photoGrid.append(photoCard(slot, vehicle.documents[slot], false));
+  photoPanel.append(photoGrid);
   if (vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone || vehicle.documents.buyerAadhaar) {
     const buyerPanel = detailPanel("Buyer details", "people", [
       ["Buyer name", vehicle.buyerName], ["Buyer phone number", vehicle.buyerPhone]
@@ -332,6 +351,7 @@ function openDetail(vehicle) {
     buyerPanel.append(buyerDoc);
     grid.append(buyerPanel);
   }
+  grid.append(photoPanel);
   $("detail-view").replaceChildren(header, grid);
   showView("detail", vehicle.number);
   focusHeading(title);
@@ -354,6 +374,7 @@ function documentRow(slot, name, editable) {
     const choose = button(name ? "Replace" : "Upload", "button secondary", () => {
       if (formBusy) return;
       uploadSlot = slot;
+      upload.accept = photoSlots.includes(slot) ? imageExtensions : ".pdf," + imageExtensions;
       upload.click();
     });
     choose.dataset.slot = slot;
@@ -370,13 +391,33 @@ function documentRow(slot, name, editable) {
   return row;
 }
 
+function photoCard(slot, name, editable) {
+  const card = element("article", "photo-card");
+  const thumbnail = element("div", "photo-thumb");
+  thumbnail.append(icon("camera"));
+  card.append(thumbnail, documentRow(slot, name, editable));
+  if (name) {
+    const attachment = editable ? changes.get(slot) : null;
+    const options = attachment ? { token: attachment.token, slot } : { id: current.id, slot };
+    void invoke("thumbnail", options).then(src => {
+      if (!src || !card.isConnected) return;
+      const image = element("img");
+      image.alt = documentLabels[slot];
+      image.src = src;
+      thumbnail.replaceChildren(image);
+    }).catch(() => {});
+  }
+  return card;
+}
+
 function renderFormDocs(focusSlot) {
-  const make = slot => {
+  const make = (slot, photo = false) => {
     const name = changes.has(slot) ? changes.get(slot)?.name : current?.documents[slot];
-    return documentRow(slot, name, true);
+    return photo ? photoCard(slot, name, true) : documentRow(slot, name, true);
   };
-  $("form-owner-docs").replaceChildren(...["ownerAadhaar", "noc", "rc"].map(make));
+  $("form-owner-docs").replaceChildren(...["ownerAadhaar", "noc", "rc"].map(slot => make(slot)));
   $("form-buyer-docs").replaceChildren(make("buyerAadhaar"));
+  $("form-vehicle-photos").replaceChildren(...photoSlots.map(slot => make(slot, true)));
   if (focusSlot) form.querySelector('[data-slot="' + focusSlot + '"]').focus();
 }
 
@@ -439,7 +480,7 @@ async function attachFile(slot, file) {
       reader.addEventListener("error", () => reject(new Error("This file couldn't be read.")));
       reader.readAsDataURL(file);
     });
-    const attachment = await invoke("attach", { name: file.name, contents });
+    const attachment = await invoke("attach", { name: file.name, contents, slot });
     changeAttachment(slot, attachment);
   } catch (error) {
     toast(error.message, true);
@@ -607,7 +648,7 @@ query.addEventListener("keydown", event => {
   query.setAttribute("aria-activedescendant", "suggestion-" + choiceIndex);
 });
 window.addEventListener("keydown", event => {
-  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f" && !viewer.open && !backupDialog.open) {
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f" && !viewer.open && !backupDialog.open && !storageDialog.open) {
     event.preventDefault();
     openInventory(false, true);
   }
@@ -628,14 +669,19 @@ $("cancel-edit").addEventListener("click", () => {
   if (current) openDetail(current);
   else openInventory();
 });
-$("close-viewer").addEventListener("click", () => viewer.close());
-viewer.addEventListener("close", () => {
+function closeViewer() {
   previewEpoch++;
   preview = null;
   previewOptions = null;
   $("pdf-unlock").reset();
   viewerImage.removeAttribute("src");
   void invoke("closePreview");
+  viewer.close();
+}
+$("close-viewer").addEventListener("click", closeViewer);
+viewer.addEventListener("cancel", event => {
+  event.preventDefault();
+  closeViewer();
 });
 $("pdf-unlock").addEventListener("submit", event => {
   event.preventDefault();
@@ -654,11 +700,18 @@ function backupMessage(id, text) {
 }
 
 function renderBackup() {
-  const needsPassword = restoreMode || !backupInfo?.configured;
-  $("backup-title").textContent = restoreMode ? "Restore a Google Drive backup" : "Google Drive backup";
+  const destination = backupInfo?.[backupTarget.value];
+  const drive = backupTarget.value === "drive";
+  const needsPassword = restoreMode || !destination?.configured;
+  $("backup-title").textContent = restoreMode ? "Restore a backup" : "Create a backup";
+  $("backup-target-label").firstChild.textContent = restoreMode ? "Restore from " : "Back up to ";
+  $("backup-folder-label").textContent = drive ? "Google Drive folder" : "Local backup folder";
+  backupFolder.placeholder = drive ? "G:\\My Drive\\Vehicle Register" : "D:\\Vehicle backups";
   $("backup-description").textContent = restoreMode
-    ? "Choose the Google Drive folder containing Vehicle Register.vrbackup. The backup will fill this empty register."
-    : "Choose a folder in My Drive using Google Drive for desktop. Each backup updates the same encrypted file with your saved vehicles and documents.";
+    ? "Select the folder containing Vehicle Register.vrbackup. Restore adds missing records and updates older versions. Newer local records are kept."
+    : drive
+      ? "Choose a folder in My Drive using Google Drive for desktop. Each backup updates the same encrypted file, including photos and documents."
+      : "Choose a folder on this PC. Each backup updates the same encrypted file with your saved vehicles, photos and documents.";
   $("backup-passwords").hidden = !needsPassword;
   $("backup-password").required = needsPassword;
   $("backup-confirm-field").hidden = restoreMode;
@@ -666,7 +719,7 @@ function renderBackup() {
   $("backup-password-tip").textContent = restoreMode
     ? "Enter the password you chose when making the backup."
     : "Use at least 12 characters. Keep the password to restore the backup.";
-  $("backup-mode").hidden = !backupInfo?.canRestore;
+  $("backup-mode").hidden = !backupInfo;
   $("backup-mode").textContent = restoreMode ? "Back up instead" : "Restore a backup";
   $("save-backup").lastElementChild.textContent = restoreMode ? "Restore vehicles" : "Back up now";
   $("save-backup").disabled = !backupInfo || backupBusy;
@@ -674,8 +727,20 @@ function renderBackup() {
 
 function setBackupBusy(busy) {
   backupBusy = busy;
-  for (const id of ["close-backup", "browse-backup", "backup-mode", "backup-folder", "backup-password", "backup-confirm"])
+  for (const id of ["close-backup", "browse-backup", "backup-mode", "backup-target", "backup-folder", "backup-password", "backup-confirm"])
     $(id).disabled = busy;
+  renderBackup();
+}
+
+function selectBackupDestination() {
+  const destination = backupInfo?.[backupTarget.value];
+  backupFolder.value = backupFolders[backupTarget.value] ?? destination?.folder ?? "";
+  $("backup-password").value = "";
+  $("backup-confirm").value = "";
+  backupMessage("backup-error", "");
+  backupMessage("backup-status", !restoreMode && destination?.lastSaved
+    ? "Last backup saved to the folder " + new Date(destination.lastSaved).toLocaleString()
+    : "");
   renderBackup();
 }
 
@@ -683,6 +748,7 @@ async function openBackup() {
   if (backupDialog.open) return;
   backupForm.reset();
   backupInfo = null;
+  backupFolders = {};
   restoreMode = false;
   backupMessage("backup-error", "");
   backupMessage("backup-status", "Checking backup settings…");
@@ -690,10 +756,8 @@ async function openBackup() {
   backupDialog.showModal();
   try {
     backupInfo = await invoke("backupInfo");
-    backupFolder.value = backupInfo.folder;
-    backupMessage("backup-status", backupInfo.lastSaved
-      ? "Last backup saved to the folder " + new Date(backupInfo.lastSaved).toLocaleString()
-      : "");
+    backupTarget.value = backupInfo.drive.configured && !backupInfo.local.configured ? "drive" : "local";
+    selectBackupDestination();
   } catch (error) {
     backupMessage("backup-status", "");
     backupMessage("backup-error", error.message);
@@ -709,29 +773,37 @@ backupDialog.addEventListener("cancel", event => {
   if (backupBusy) event.preventDefault();
 });
 backupDialog.addEventListener("close", () => backupForm.reset());
-$("browse-backup").addEventListener("click", async () => {
-  setBackupBusy(true);
+backupFolder.addEventListener("input", () => backupFolders[backupTarget.value] = backupFolder.value);
+backupTarget.addEventListener("change", selectBackupDestination);
+
+async function browseFolder(input, setBusy, errorId) {
+  setBusy(true);
   try {
-    const folder = await invoke("browseBackup", { folder: backupFolder.value });
-    if (folder) backupFolder.value = folder;
+    const folder = await invoke("browseBackup", { folder: input.value });
+    if (folder) {
+      input.value = folder;
+      input.dispatchEvent(new Event("input"));
+    }
   } catch (error) {
-    backupMessage("backup-error", error.message);
+    backupMessage(errorId, error.message);
   } finally {
-    setBackupBusy(false);
-    backupFolder.focus();
+    setBusy(false);
+    input.focus();
   }
-});
+}
+
+$("browse-backup").addEventListener("click", () => void browseFolder(backupFolder, setBackupBusy, "backup-error"));
 $("backup-mode").addEventListener("click", () => {
   restoreMode = !restoreMode;
-  backupMessage("backup-error", "");
-  backupMessage("backup-status", "");
-  renderBackup();
+  selectBackupDestination();
 });
 backupForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (!backupInfo || backupBusy) return;
-  const password = restoreMode || !backupInfo.configured ? $("backup-password").value : undefined;
-  if (!restoreMode && !backupInfo.configured && password !== $("backup-confirm").value) {
+  const kind = backupTarget.value;
+  const configured = backupInfo[kind].configured;
+  const password = restoreMode || !configured ? $("backup-password").value : undefined;
+  if (!restoreMode && !configured && password !== $("backup-confirm").value) {
     backupMessage("backup-error", "The two passwords must match.");
     return;
   }
@@ -739,23 +811,76 @@ backupForm.addEventListener("submit", async event => {
   backupMessage("backup-status", restoreMode ? "Restoring vehicles and documents…" : "Preparing the encrypted backup…");
   setBackupBusy(true);
   try {
-    backupInfo = await invoke(restoreMode ? "restoreBackup" : "writeBackup", { folder: backupFolder.value, password });
+    backupInfo = await invoke(restoreMode ? "restoreBackup" : "writeBackup", { kind, folder: backupFolder.value, password });
     $("backup-password").value = "";
     $("backup-confirm").value = "";
     if (restoreMode) {
-      backupDialog.close();
       await loadInventory();
-      toast("Vehicles and documents restored.");
+      const { added, updated, kept, conflicts } = backupInfo.restored;
+      const conflictMessage = conflicts ? " " + conflicts + " conflicting record(s) kept locally." : "";
+      backupMessage("backup-status", "Restore complete. " + added + " added, " + updated + " updated, " + kept + " kept." + conflictMessage);
     } else {
-      backupFolder.value = backupInfo.folder;
-      backupMessage("backup-status", "Backup saved. Google Drive for desktop uploads it when connected.");
-      toast("Google Drive backup saved to the selected folder.");
+      backupFolder.value = backupInfo[kind].folder;
+      backupFolders[kind] = backupFolder.value;
+      backupMessage("backup-status", kind === "drive"
+        ? "Backup saved. Google Drive for desktop uploads it when connected."
+        : "Encrypted backup saved to the local folder.");
     }
   } catch (error) {
     backupMessage("backup-status", "");
     backupMessage("backup-error", error.message);
   } finally {
     setBackupBusy(false);
+  }
+});
+
+function setStorageBusy(busy) {
+  storageBusy = busy;
+  for (const id of ["close-storage", "browse-storage", "storage-folder", "move-storage"])
+    $(id).disabled = busy;
+}
+
+$("storage-settings").addEventListener("click", async () => {
+  if (storageDialog.open) return;
+  storageForm.reset();
+  backupMessage("storage-error", "");
+  backupMessage("storage-status", "Checking local data location…");
+  setStorageBusy(true);
+  storageDialog.showModal();
+  try {
+    const info = await invoke("storageInfo");
+    storageFolder.value = info.folder;
+    backupMessage("storage-status", "");
+  } catch (error) {
+    backupMessage("storage-status", "");
+    backupMessage("storage-error", error.message);
+  } finally {
+    setStorageBusy(false);
+    storageFolder.focus();
+  }
+});
+$("close-storage").addEventListener("click", () => storageDialog.close());
+storageDialog.addEventListener("cancel", event => {
+  if (storageBusy) event.preventDefault();
+});
+$("browse-storage").addEventListener("click", () => void browseFolder(storageFolder, setStorageBusy, "storage-error"));
+storageForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (storageBusy) return;
+  backupMessage("storage-error", "");
+  backupMessage("storage-status", "Moving the encrypted database…");
+  setStorageBusy(true);
+  try {
+    const info = await invoke("moveStorage", { folder: storageFolder.value });
+    storageFolder.value = info.folder;
+    backupMessage("storage-status", info.previousCopyRetained
+      ? "Data location updated. An encrypted copy remains in the previous folder."
+      : "Data location saved.");
+  } catch (error) {
+    backupMessage("storage-status", "");
+    backupMessage("storage-error", error.message);
+  } finally {
+    setStorageBusy(false);
   }
 });
 

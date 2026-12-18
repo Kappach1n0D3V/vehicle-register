@@ -29,7 +29,8 @@ internal sealed record StoredDocument(string Name, byte[] Contents);
 internal sealed class LedgerStore : IDisposable
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    internal static readonly HashSet<string> Slots = new() { "ownerAadhaar", "noc", "rc", "buyerAadhaar" };
+    internal static readonly HashSet<string> PhotoSlots = new() { "photoFront", "photoRear", "photoLeft", "photoRight" };
+    internal static readonly HashSet<string> Slots = new(PhotoSlots) { "ownerAadhaar", "noc", "rc", "buyerAadhaar" };
     private readonly SqliteConnection database;
 
     static LedgerStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
@@ -63,6 +64,12 @@ internal sealed class LedgerStore : IDisposable
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 payload BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS backup_destinations (
+                kind TEXT PRIMARY KEY,
+                payload BLOB NOT NULL
+            );
+            INSERT OR IGNORE INTO backup_destinations(kind, payload)
+              SELECT 'drive', payload FROM backup_settings WHERE id = 1;
             """;
         command.ExecuteNonQuery();
     }
@@ -81,31 +88,25 @@ internal sealed class LedgerStore : IDisposable
         return vehicles;
     }
 
-    public bool HasVehicles(SqliteTransaction? transaction = null)
+    public DriveBackupSettings? GetBackupSettings(string kind)
     {
         using var command = database.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM vehicles)";
-        return Convert.ToInt64(command.ExecuteScalar()) != 0;
-    }
-
-    public DriveBackupSettings? GetBackupSettings()
-    {
-        using var command = database.CreateCommand();
-        command.CommandText = "SELECT payload FROM backup_settings WHERE id = 1";
+        command.CommandText = "SELECT payload FROM backup_destinations WHERE kind = $kind";
+        command.Parameters.AddWithValue("$kind", kind);
         return command.ExecuteScalar() is byte[] payload
             ? JsonSerializer.Deserialize<DriveBackupSettings>(Unprotect(payload), Json)
             : null;
     }
 
-    public void SaveBackupSettings(DriveBackupSettings settings, SqliteTransaction? transaction = null)
+    public void SaveBackupSettings(string kind, DriveBackupSettings settings, SqliteTransaction? transaction = null)
     {
         using var command = database.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO backup_settings (id, payload) VALUES (1, $payload)
-            ON CONFLICT(id) DO UPDATE SET payload = $payload
+            INSERT INTO backup_destinations (kind, payload) VALUES ($kind, $payload)
+            ON CONFLICT(kind) DO UPDATE SET payload = $payload
             """;
+        command.Parameters.AddWithValue("$kind", kind);
         command.Parameters.AddWithValue("$payload", Protect(JsonSerializer.SerializeToUtf8Bytes(settings, Json)));
         command.ExecuteNonQuery();
     }
@@ -117,24 +118,58 @@ internal sealed class LedgerStore : IDisposable
         transaction.Commit();
     }
 
-    public void RestoreSnapshot(IReadOnlyList<Vehicle> vehicles, Func<string, string, byte[]> readDocument,
-        DriveBackupSettings settings)
+    public RestoreSummary RestoreSnapshot(IReadOnlyList<Vehicle> vehicles, Func<string, string, byte[]> readDocument,
+        string kind, DriveBackupSettings settings)
     {
         using var transaction = database.BeginTransaction();
-        if (HasVehicles(transaction))
-            throw new InvalidOperationException("Restore is available when the register is empty.");
+        var local = List(transaction).ToDictionary(vehicle => vehicle.Id);
+        var seen = new HashSet<string>();
+        var added = 0;
+        var updated = 0;
+        var kept = 0;
+        var conflicts = 0;
         foreach (var saved in vehicles.Reverse())
         {
             if (!Guid.TryParseExact(saved.Id, "N", out _) || saved.Revision <= 0 ||
-                saved.Documents.Keys.Any(slot => !Slots.Contains(slot)))
+                !seen.Add(saved.Id) || saved.Documents.Keys.Any(slot => !Slots.Contains(slot)))
                 throw new InvalidDataException();
             var vehicle = Validate(saved);
+            if (local.TryGetValue(vehicle.Id, out var previous) && previous.Revision >= vehicle.Revision)
+            {
+                kept++;
+                if (previous.Revision == vehicle.Revision &&
+                    (JsonSerializer.Serialize(previous, Json) != JsonSerializer.Serialize(vehicle, Json) ||
+                     vehicle.Documents.Keys.Any(slot => !GetDocument(vehicle.Id, slot, transaction).Contents
+                         .AsSpan().SequenceEqual(readDocument(vehicle.Id, slot)))))
+                    conflicts++;
+                continue;
+            }
             WriteVehicle(vehicle, transaction);
+            if (previous is null)
+                added++;
+            else
+            {
+                updated++;
+                foreach (var slot in previous.Documents.Keys.Except(vehicle.Documents.Keys))
+                    WriteDocument(vehicle.Id, slot, null, transaction);
+            }
             foreach (var slot in vehicle.Documents.Keys)
                 WriteDocument(vehicle.Id, slot, readDocument(vehicle.Id, slot), transaction);
         }
-        SaveBackupSettings(settings, transaction);
+        SaveBackupSettings(kind, settings, transaction);
         transaction.Commit();
+        return new RestoreSummary(added, updated, kept, conflicts);
+    }
+
+    public void CopyTo(string destination)
+    {
+        using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = destination,
+            Pooling = false
+        }.ToString());
+        copy.Open();
+        database.BackupDatabase(copy);
     }
 
     public Vehicle Save(Vehicle submission, IReadOnlyDictionary<string, PickedDocument?> changes)
@@ -142,6 +177,8 @@ internal sealed class LedgerStore : IDisposable
         submission = Validate(submission);
         if (changes.Keys.Any(slot => !Slots.Contains(slot)))
             throw new InvalidOperationException("Unknown document type.");
+        if (changes.Any(change => PhotoSlots.Contains(change.Key) && change.Value?.Type == "pdf"))
+            throw new InvalidOperationException("Choose an image for each vehicle photo.");
 
         using var transaction = database.BeginTransaction();
         var isNew = submission.Id.Length == 0;

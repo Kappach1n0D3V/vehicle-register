@@ -1,10 +1,12 @@
 # Vehicle Register
 
-Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tracks stock and sales, searches vehicle and contact details, and previews attached images and PDFs.
+Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tracks stock and sales, searches vehicle and contact details, previews attached images and PDFs, and stores photos of the front, rear, left and right sides of each vehicle.
 
 Download **Vehicle-Register-Setup.exe** from the [latest release](../../releases/latest). Setup adds a desktop shortcut and configures the app to open at Windows sign-in.
 
-Records and documents are encrypted locally for the signed-in Windows account. **Back up to Google Drive** updates a password-protected backup in your chosen Drive for desktop folder. Keep the backup password to restore records and documents.
+Records, photos and documents are encrypted locally for the signed-in Windows account. **Local data location** lets you move the database to a chosen folder on the PC.
+
+**Backup & restore** saves a password-protected backup to a local folder or a Google Drive for desktop folder. Each destination remembers its folder and backup key. Restore adds missing vehicles and updates older records while preserving newer local records. Keep the backup password for recovery.
 
 ## Build
 

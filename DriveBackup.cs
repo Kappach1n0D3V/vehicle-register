@@ -7,7 +7,9 @@ using System.Text.Json;
 namespace VehicleRegister;
 
 internal sealed record DriveBackupSettings(string Folder, byte[] Salt, byte[] Key, DateTimeOffset? LastSaved);
-internal sealed record DriveBackupInfo(string Folder, bool Configured, DateTimeOffset? LastSaved, bool CanRestore);
+internal sealed record BackupDestination(string Folder, bool Configured, DateTimeOffset? LastSaved);
+internal sealed record RestoreSummary(int Added, int Updated, int Kept, int Conflicts);
+internal sealed record DriveBackupInfo(BackupDestination Drive, BackupDestination Local, RestoreSummary? Restored = null);
 
 internal sealed class DriveBackup(string dataDirectory)
 {
@@ -22,59 +24,62 @@ internal sealed class DriveBackup(string dataDirectory)
 
     public DriveBackupInfo GetInfo(LedgerStore store)
     {
-        var settings = store.GetBackupSettings();
         const string defaultDriveFolder = @"G:\My Drive";
-        var folder = settings?.Folder ?? (Directory.Exists(defaultDriveFolder) ? defaultDriveFolder : "");
-        return new DriveBackupInfo(folder, settings is not null, settings?.LastSaved, !store.HasVehicles());
+        var drive = Destination(store.GetBackupSettings("drive"), Directory.Exists(defaultDriveFolder) ? defaultDriveFolder : "");
+        var local = Destination(store.GetBackupSettings("local"), "");
+        return new DriveBackupInfo(drive, local);
     }
 
-    public DriveBackupInfo Write(string selectedFolder, string? password)
+    private static BackupDestination Destination(DriveBackupSettings? settings, string defaultFolder) =>
+        new(settings?.Folder ?? defaultFolder, settings is not null, settings?.LastSaved);
+
+    public DriveBackupInfo Write(string kind, string selectedFolder, string? password)
     {
-        var folder = LocateFolder(selectedFolder);
+        var folder = LocateFolder(kind, selectedFolder);
         var destination = Path.Combine(folder, FileName);
         var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
         using var store = new LedgerStore(dataDirectory);
-        var settings = store.GetBackupSettings();
+        var settings = store.GetBackupSettings(kind);
         try
         {
-            List<Vehicle>? previous = null;
-            if (File.Exists(destination))
+            var fileExists = File.Exists(destination);
+            using (var existing = fileExists ? ZipFile.OpenRead(destination) : null)
             {
-                using var existing = ZipFile.OpenRead(destination);
-                var salt = ReadSalt(existing);
-                if (settings is null)
-                    settings = CreateSettings(folder, salt, password);
-                if (!CryptographicOperations.FixedTimeEquals(settings.Salt, salt))
-                    throw new InvalidOperationException("This folder contains a backup from another register. Choose another Google Drive folder.");
-                using var oldKey = new AesGcm(settings.Key, TagSize);
-                previous = ReadManifest(existing, oldKey);
-            }
-            settings ??= CreateSettings(folder, RandomNumberGenerator.GetBytes(SaltSize), password);
-
-            using var key = new AesGcm(settings.Key, TagSize);
-            store.ReadSnapshot((vehicles, readDocument) =>
-            {
-                CheckForNewerRecords(previous, vehicles);
-                var manifest = JsonSerializer.SerializeToUtf8Bytes(vehicles, LedgerStore.Json);
-                if (manifest.Length > ManifestLimit)
-                    throw new InvalidOperationException("The vehicle index is too large for one backup.");
-                using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+                if (existing is not null)
                 {
-                    using (var header = archive.CreateEntry(Header, CompressionLevel.NoCompression).Open())
-                        header.Write(settings.Salt);
-                    WriteEntry(archive, key, Manifest, manifest);
-                    foreach (var vehicle in vehicles)
-                    {
-                        foreach (var slot in vehicle.Documents.Keys)
-                            WriteEntry(archive, key, EntryName(vehicle.Id, slot), readDocument(vehicle.Id, slot));
-                    }
+                    var salt = ReadSalt(existing);
+                    settings ??= CreateSettings(folder, salt, password);
+                    if (!CryptographicOperations.FixedTimeEquals(settings.Salt, salt))
+                        throw new InvalidOperationException("This folder contains a backup with a different key. Restore that backup or choose another folder.");
                 }
-                output.Flush(flushToDisk: true);
-            });
+                settings ??= CreateSettings(folder, RandomNumberGenerator.GetBytes(SaltSize), password);
 
-            File.Move(temporary, destination, overwrite: previous is not null);
-            store.SaveBackupSettings(settings with { Folder = folder, LastSaved = DateTimeOffset.UtcNow });
+                using var key = new AesGcm(settings.Key, TagSize);
+                store.ReadSnapshot((vehicles, readDocument) =>
+                {
+                    if (existing is not null)
+                        CheckForNewerRecords(existing, key, vehicles, readDocument);
+                    var manifest = JsonSerializer.SerializeToUtf8Bytes(vehicles, LedgerStore.Json);
+                    if (manifest.Length > ManifestLimit)
+                        throw new InvalidOperationException("The vehicle index is too large for one backup.");
+                    using var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+                    {
+                        using (var header = archive.CreateEntry(Header, CompressionLevel.NoCompression).Open())
+                            header.Write(settings.Salt);
+                        WriteEntry(archive, key, Manifest, manifest);
+                        foreach (var vehicle in vehicles)
+                        {
+                            foreach (var slot in vehicle.Documents.Keys)
+                                WriteEntry(archive, key, EntryName(vehicle.Id, slot), readDocument(vehicle.Id, slot));
+                        }
+                    }
+                    output.Flush(flushToDisk: true);
+                });
+            }
+
+            File.Move(temporary, destination, overwrite: fileExists);
+            store.SaveBackupSettings(kind, settings with { Folder = folder, LastSaved = DateTimeOffset.UtcNow });
             return GetInfo(store);
         }
         catch (CryptographicException)
@@ -87,7 +92,7 @@ internal sealed class DriveBackup(string dataDirectory)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidOperationException("The backup couldn't be saved. Check that the Google Drive folder is available and writable.");
+            throw new InvalidOperationException("The backup couldn't be saved. Check that the folder is available and writable.");
         }
         finally
         {
@@ -96,20 +101,19 @@ internal sealed class DriveBackup(string dataDirectory)
         }
     }
 
-    public DriveBackupInfo Restore(string selectedFolder, string? password)
+    public DriveBackupInfo Restore(string kind, string selectedFolder, string? password)
     {
-        var folder = LocateFolder(selectedFolder);
+        var folder = LocateFolder(kind, selectedFolder);
         using var store = new LedgerStore(dataDirectory);
-        if (store.HasVehicles())
-            throw new InvalidOperationException("Restore is available when the register is empty.");
         try
         {
             using var archive = ZipFile.OpenRead(Path.Combine(folder, FileName));
             var settings = CreateSettings(folder, ReadSalt(archive), password);
             using var key = new AesGcm(settings.Key, TagSize);
             var vehicles = ReadManifest(archive, key);
-            store.RestoreSnapshot(vehicles, (id, slot) => ReadEntry(archive, key, EntryName(id, slot), FileLimit), settings);
-            return GetInfo(store);
+            var restored = store.RestoreSnapshot(vehicles,
+                (id, slot) => ReadEntry(archive, key, EntryName(id, slot), FileLimit), kind, settings);
+            return GetInfo(store) with { Restored = restored };
         }
         catch (CryptographicException)
         {
@@ -125,11 +129,13 @@ internal sealed class DriveBackup(string dataDirectory)
         }
     }
 
-    private static string LocateFolder(string input)
+    private static string LocateFolder(string kind, string input)
     {
+        if (kind is not ("local" or "drive"))
+            throw new InvalidOperationException("Choose Local folder or Google Drive.");
         var trimmed = input.Trim();
         if (!Path.IsPathFullyQualified(trimmed) || !Directory.Exists(trimmed))
-            throw new InvalidOperationException("Choose an available Google Drive folder on this PC.");
+            throw new InvalidOperationException("Choose an existing folder on this PC.");
         return Path.GetFullPath(trimmed);
     }
 
@@ -141,17 +147,18 @@ internal sealed class DriveBackup(string dataDirectory)
         return new DriveBackupSettings(folder, salt, key, null);
     }
 
-    private static void CheckForNewerRecords(List<Vehicle>? previous, IReadOnlyList<Vehicle> vehicles)
+    private static void CheckForNewerRecords(ZipArchive previous, AesGcm key, IReadOnlyList<Vehicle> vehicles,
+        Func<string, string, byte[]> readDocument)
     {
-        if (previous is null)
-            return;
         var current = vehicles.ToDictionary(vehicle => vehicle.Id);
-        foreach (var saved in previous)
+        foreach (var saved in ReadManifest(previous, key))
         {
             if (!current.TryGetValue(saved.Id, out var local) || local.Revision < saved.Revision ||
                 (local.Revision == saved.Revision &&
-                 JsonSerializer.Serialize(local, LedgerStore.Json) != JsonSerializer.Serialize(saved, LedgerStore.Json)))
-                throw new InvalidOperationException("The existing backup has records that differ from this register. Choose another Google Drive folder.");
+                 (JsonSerializer.Serialize(local, LedgerStore.Json) != JsonSerializer.Serialize(saved, LedgerStore.Json) ||
+                  saved.Documents.Keys.Any(slot => !readDocument(saved.Id, slot).AsSpan()
+                      .SequenceEqual(ReadEntry(previous, key, EntryName(saved.Id, slot), FileLimit))))))
+                throw new InvalidOperationException("The existing backup has records that differ from this register. Restore it first or choose another folder.");
         }
     }
 

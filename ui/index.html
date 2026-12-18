@@ -17,14 +17,14 @@
         </button>
         <span id="breadcrumb-path" hidden></span>
       </div>
-      <span class="local-label"><span></span>Stored on this PC</span>
+      <button type="button" id="storage-settings" class="button secondary"><span class="icon folder" aria-hidden="true"></span>Local data location</button>
     </header>
     <main>
       <section id="inventory-view" class="page" aria-labelledby="inventory-title">
         <header class="page-header">
           <div><h1 id="inventory-title">Vehicle inventory</h1><p>Find a vehicle, check its status, or open its documents.</p></div>
           <div class="page-actions">
-            <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Back up to Google Drive</button>
+            <button type="button" id="drive-backup" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Backup &amp; restore</button>
             <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
           </div>
         </header>
@@ -71,7 +71,7 @@
           </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th scope="col">Vehicle</th><th scope="col">Owner</th><th scope="col">Buyer</th><th scope="col">Status</th><th scope="col">Documents</th><th scope="col"><span class="sr-only">Open record</span></th></tr></thead>
+              <thead><tr><th scope="col">Vehicle</th><th scope="col">Owner</th><th scope="col">Buyer</th><th scope="col">Status</th><th scope="col">Documents</th><th scope="col">Photos</th><th scope="col"><span class="sr-only">Open record</span></th></tr></thead>
               <tbody id="vehicle-rows"></tbody>
             </table>
           </div>
@@ -116,6 +116,11 @@
               <div class="document-heading"><h3>Owner &amp; vehicle documents</h3><small>Images or PDF · Up to 20 MB each</small></div>
               <div id="form-owner-docs" class="document-list"></div>
             </section>
+            <section class="panel form-panel photo-panel" aria-labelledby="photos-heading">
+              <h2 id="photos-heading"><span class="form-icon icon camera" aria-hidden="true"></span>Vehicle photos</h2>
+              <p class="photo-help">Front, rear, left and right · Up to 20 MB per image</p>
+              <div id="form-vehicle-photos" class="photo-grid"></div>
+            </section>
             <section class="panel form-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
               <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details</h2>
               <div class="form-fields">
@@ -137,13 +142,19 @@
   <dialog id="backup-dialog" class="backup-dialog" aria-labelledby="backup-title">
     <form id="backup-form">
       <header class="viewer-header">
-        <h2 id="backup-title">Google Drive backup</h2>
+        <h2 id="backup-title">Backup &amp; restore</h2>
         <button type="button" id="close-backup" class="icon-button" aria-label="Close backup"><span class="icon close" aria-hidden="true"></span></button>
       </header>
       <div class="backup-body">
         <p id="backup-description"></p>
+        <label class="field" id="backup-target-label">Backup location
+          <select id="backup-target">
+            <option value="local">Local folder</option>
+            <option value="drive">Google Drive</option>
+          </select>
+        </label>
         <div class="backup-folder">
-          <label class="field">Google Drive folder<input id="backup-folder" required maxlength="512" placeholder="e.g. G:\My Drive\Vehicle Register" spellcheck="false"></label>
+          <label class="field"><span id="backup-folder-label">Folder</span><input id="backup-folder" required maxlength="512" spellcheck="false"></label>
           <button type="button" id="browse-backup" class="button secondary">Browse</button>
         </div>
         <div id="backup-passwords" hidden>
@@ -159,6 +170,26 @@
       <footer class="viewer-footer">
         <button type="button" id="backup-mode" class="text-button" hidden>Restore a backup</button>
         <button type="submit" id="save-backup" class="button primary"><span class="icon upload" aria-hidden="true"></span><span>Back up now</span></button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="storage-dialog" class="backup-dialog" aria-labelledby="storage-title">
+    <form id="storage-form">
+      <header class="viewer-header">
+        <h2 id="storage-title">Local data location</h2>
+        <button type="button" id="close-storage" class="icon-button" aria-label="Close local data location"><span class="icon close" aria-hidden="true"></span></button>
+      </header>
+      <div class="backup-body">
+        <p>Choose where Vehicle Register stores its database on this PC. Moving the location carries your existing vehicles, photos and documents to the new folder.</p>
+        <div class="backup-folder">
+          <label class="field">Data folder<input id="storage-folder" required maxlength="512" spellcheck="false"></label>
+          <button type="button" id="browse-storage" class="button secondary">Browse</button>
+        </div>
+        <p id="storage-status" role="status" hidden></p>
+        <p id="storage-error" role="alert" hidden></p>
+      </div>
+      <footer class="viewer-footer">
+        <button type="submit" id="move-storage" class="button primary">Save location</button>
       </footer>
     </form>
   </dialog>

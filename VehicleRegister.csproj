@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyTitle>Vehicle Register</AssemblyTitle>
+    <Version>1.1.0</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer/**;build/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>

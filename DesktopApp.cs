@@ -34,8 +34,8 @@ internal static class DesktopApp
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
         try
         {
-            using var store = new LedgerStore(Path.Combine(directory, "Data"));
-            var window = new RegisterWindow(store, directory);
+            using var storage = new LocalStorage(directory);
+            var window = new RegisterWindow(storage, directory);
             var signal = ThreadPool.RegisterWaitForSingleObject(activate, (_, _) =>
                 app.Dispatcher.BeginInvoke(() =>
                 {
@@ -51,6 +51,10 @@ internal static class DesktopApp
             {
                 signal.Unregister(null);
             }
+        }
+        catch (InvalidOperationException error)
+        {
+            MessageBox.Show(error.Message, "Vehicle Register", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception)
         {
@@ -68,18 +72,18 @@ internal sealed class RegisterWindow : Window
     {
         DefaultBackgroundColor = System.Drawing.Color.FromArgb(246, 247, 243)
     };
-    private readonly LedgerStore store;
-    private readonly DriveBackup driveBackup;
+    private readonly LocalStorage storage;
+    private LedgerStore store => storage.Store;
+    private DriveBackup driveBackup => new(storage.Folder);
     private readonly Dictionary<string, PickedDocument> pending = new();
     private PdfDocument? openPdf;
     private IRandomAccessStream? pdfStream;
     private int previewSession;
     private bool backupRunning;
 
-    public RegisterWindow(LedgerStore store, string directory)
+    public RegisterWindow(LocalStorage storage, string directory)
     {
-        this.store = store;
-        driveBackup = new DriveBackup(Path.Combine(directory, "Data"));
+        this.storage = storage;
         Title = "Vehicle Register";
         Width = Math.Min(1320, SystemParameters.WorkArea.Width);
         Height = Math.Min(870, SystemParameters.WorkArea.Height);
@@ -150,13 +154,16 @@ internal sealed class RegisterWindow : Window
             {
                 "list" => store.List(),
                 "backupInfo" => driveBackup.GetInfo(store),
-                "browseBackup" => await BrowseBackupFolder(String(request, "folder")),
+                "storageInfo" => new StorageInfo(storage.Folder),
+                "moveStorage" => await MoveStorage(String(request, "folder")),
+                "browseBackup" => await BrowseFolder(String(request, "folder")),
                 "writeBackup" => await RunBackup(request, restore: false),
                 "restoreBackup" => await RunBackup(request, restore: true),
                 "attach" => await AttachDocument(request),
                 "drop" => pending.Remove(String(request, "token")),
                 "save" => Save(request),
                 "preview" => await Preview(request),
+                "thumbnail" => Thumbnail(request),
                 "page" => await RenderPage(request.GetProperty("page").GetInt32(), request.GetProperty("session").GetInt32()),
                 "closePreview" => ClosePreview(),
                 _ => throw new InvalidOperationException("Unknown action.")
@@ -179,13 +186,28 @@ internal sealed class RegisterWindow : Window
             web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(response, LedgerStore.Json));
     }
 
-    private async Task<string?> BrowseBackupFolder(string currentFolder)
+    private async Task<string?> BrowseFolder(string currentFolder)
     {
         await System.Windows.Threading.Dispatcher.Yield();
-        var picker = new OpenFolderDialog { Title = "Choose a folder in Google Drive" };
+        var picker = new OpenFolderDialog { Title = "Choose a folder" };
         if (Directory.Exists(currentFolder))
             picker.InitialDirectory = currentFolder;
         return picker.ShowDialog(this) == true ? picker.FolderName : null;
+    }
+
+    private async Task<StorageInfo> MoveStorage(string folder)
+    {
+        if (backupRunning)
+            throw new InvalidOperationException("Wait for the current storage operation to finish.");
+        backupRunning = true;
+        try
+        {
+            return await Task.Run(() => storage.MoveTo(folder.Trim()));
+        }
+        finally
+        {
+            backupRunning = false;
+        }
     }
 
     private async Task<DriveBackupInfo> RunBackup(JsonElement request, bool restore)
@@ -193,11 +215,12 @@ internal sealed class RegisterWindow : Window
         if (backupRunning)
             throw new InvalidOperationException("Wait for the current backup operation to finish.");
         var folder = String(request, "folder");
+        var kind = String(request, "kind");
         var password = request.TryGetProperty("password", out var value) ? value.GetString() : null;
         backupRunning = true;
         try
         {
-            return await Task.Run(() => restore ? driveBackup.Restore(folder, password) : driveBackup.Write(folder, password));
+            return await Task.Run(() => restore ? driveBackup.Restore(kind, folder, password) : driveBackup.Write(kind, folder, password));
         }
         finally
         {
@@ -218,6 +241,8 @@ internal sealed class RegisterWindow : Window
             throw new InvalidOperationException("Choose a file with a valid name.");
 
         var type = DocumentType(contents);
+        if (type == "pdf" && LedgerStore.PhotoSlots.Contains(String(request, "slot")))
+            throw new InvalidOperationException("Choose an image for a vehicle photo.");
         if (type == "pdf")
         {
             using var stream = new MemoryStream(contents, false).AsRandomAccessStream();
@@ -230,6 +255,19 @@ internal sealed class RegisterWindow : Window
         var token = Guid.NewGuid().ToString("N");
         pending.Add(token, new PickedDocument(name, contents, type));
         return new { token, name };
+    }
+
+    private string? Thumbnail(JsonElement request)
+    {
+        var slot = String(request, "slot");
+        if (!LedgerStore.PhotoSlots.Contains(slot))
+            return null;
+        var attachment = request.TryGetProperty("token", out var token)
+            ? pending.GetValueOrDefault(token.GetString() ?? "")
+            : GetStoredDocument(String(request, "id"), slot);
+        if (attachment is null || attachment.Type != "image")
+            return null;
+        return ImageUrl(DecodeImage(attachment.Contents, 360), "image/png");
     }
 
     private Vehicle Save(JsonElement request)
@@ -341,7 +379,7 @@ internal sealed class RegisterWindow : Window
         }
     }
 
-    private static byte[] DecodeImage(byte[] contents)
+    private static byte[] DecodeImage(byte[] contents, int maxDimension = 1800)
     {
         try
         {
@@ -353,9 +391,9 @@ internal sealed class RegisterWindow : Window
             source.StreamSource = input;
             source.CacheOption = BitmapCacheOption.OnLoad;
             if (frame.PixelWidth >= frame.PixelHeight)
-                source.DecodePixelWidth = Math.Min(1800, frame.PixelWidth);
+                source.DecodePixelWidth = Math.Min(maxDimension, frame.PixelWidth);
             else
-                source.DecodePixelHeight = Math.Min(1800, frame.PixelHeight);
+                source.DecodePixelHeight = Math.Min(maxDimension, frame.PixelHeight);
             source.EndInit();
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(source));
