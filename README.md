@@ -1,23 +1,81 @@
 # Vehicle Register
 
-Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tracks stock and sales, searches vehicle and contact details, previews attached images and PDFs, and stores photos of the front, rear, left and right sides of each vehicle.
+Vehicle Register is a Windows desktop application for second-hand vehicle dealers. Manage vehicles in stock, record sales, find owner and buyer details, and keep vehicle documents and photos together in one searchable register.
 
-Choose **Card view** to browse by photo or **Table view** to compare records. Open a vehicle to see its overview, search its documents or browse its photos. **Back** (Alt + Left) returns to the previous screen and keeps inventory filters and search text.
+**[Download the latest Windows installer (.exe)](https://github.com/Kappach1n0D3V/vehicle-register/releases/latest/download/Vehicle-Register-Setup.exe)** · [Release notes](https://github.com/Kappach1n0D3V/vehicle-register/releases/latest)
 
-Attach the front and back of the owner's Aadhaar, buyer's Aadhaar and vehicle RC book separately. NOC is optional.
+**Version 1.6.0** · Windows 10/11 (64-bit)
 
-When adding or editing a vehicle, switch between **Details**, **Documents** and **Photos** without losing unsaved changes. Select **Sold** to enter the buyer's name and phone number directly below the vehicle status. **Buyer documents** takes you to the buyer's Aadhaar and additional files, such as address proof or a sale agreement. Switching back to **In stock** preserves buyer information and files. **Save vehicle** saves all three tabs.
+![Vehicle overview in dark mode](docs/screenshots/vehicle-overview-dark.png)
 
-Under **Additional documents**, enter a name and upload a file. Repeat for as many attachments as needed, up to 20 MB each. You can rename, replace or remove each one independently. Both backup destinations include the names and original files. Use **View** for images, PDFs and text previews of common text, Office and OpenDocument files. **Save a copy** exports the original outside the encrypted register so you can open it with a compatible app.
+## Features
 
-Open **Settings** to change Windows startup, dark mode, data location and backups. The Windows startup switch controls the scheduled launch at sign-in, and updates preserve the setting. **Check for updates** downloads and verifies a newer public GitHub release.
+- **Inventory and search** – Browse photo cards or a table, filter by All vehicles, In stock or Sold, and find records by vehicle number, owner or buyer name, or phone number. Search suggestions help you find matches.
+- **Vehicle records** – Store registration number, make, model, manufacture year, optional kilometers traveled, owner details and sale status. Selecting Sold reveals the buyer's details.
+- **Documents** – Attach front and back images or PDFs for owner Aadhaar, buyer Aadhaar and the vehicle RC book. NOC is optional.
+- **Additional files** – Keep named owner, vehicle and buyer attachments in separate sections. Rename, replace, remove or view individual files. Each file can be up to 20 MB.
+- **Vehicle photos** – Upload and preview front, rear, left and right photos.
+- **Record overview** – Switch between Overview, Documents and Photos, or edit the record using Details, Documents and Photos tabs. Back navigation preserves inventory search and filters.
+- **Light and dark themes** – Choose a lavender and navy light theme or a charcoal, blue and amber dark theme. Both include subtle transitions and reduced-motion support.
+- **Local storage, backups and updates** – Choose where records are stored, create encrypted backups, restore records, manage Windows startup and check for new GitHub releases in Settings.
 
-Download **Vehicle-Register-Setup.exe** from the [latest release](../../releases/latest). Setup adds a desktop shortcut and configures the app to open at Windows sign-in.
+## Screenshots
 
-Records, photos and documents are encrypted locally for the signed-in Windows account. **Local data location** lets you move the database to a chosen folder on the PC.
+### Add or edit a vehicle · Light mode
 
-**Backup & restore** saves a password-protected backup to a local folder or a Google Drive for desktop folder. Each destination remembers its folder and backup key. Restore adds missing vehicles and updates older records while preserving newer local records. Keep the backup password for recovery.
+![Tabbed vehicle form with buyer details shown after Sold is selected](docs/screenshots/add-vehicle-light.png)
 
-## Build
+### Document management · Dark mode
 
-On Windows x64, install the .NET 10 SDK and run `./installer/Build.ps1` from the repository root. The installer is written to `artifacts/Vehicle Register Setup.exe`.
+![Owner, Aadhaar, RC book, optional NOC and additional buyer documents](docs/screenshots/vehicle-documents-dark.png)
+
+Screenshots use demonstration data.
+
+## Getting started
+
+1. Download and run [Vehicle-Register-Setup.exe](https://github.com/Kappach1n0D3V/vehicle-register/releases/latest/download/Vehicle-Register-Setup.exe).
+2. Launch Vehicle Register using the desktop shortcut. Setup enables launch at Windows sign-in by default.
+3. Select **Add vehicle**, fill in the details, and choose In stock or Sold.
+4. Use **Documents** and **Photos** to attach files, then select **Save vehicle** to save the entire record.
+5. Open **Settings** to choose your preferred local data folder, select a theme, manage startup and configure backups.
+
+The app requires the Microsoft Edge WebView2 Runtime. Internet access is needed to download updates or sync a Google Drive backup. Routine vehicle registration and search work locally.
+
+### Viewing documents
+
+Images and PDFs open inside the app. Common text, Office and OpenDocument files have text previews. **Save a copy** lets you export an additional file in its original format for use with a compatible application.
+
+## Data storage and backup
+
+Vehicle records, attachments and photos are encrypted locally for the signed-in Windows account. Use **Settings → Local data location** to move the database to a folder of your choice.
+
+### Back up
+
+1. Open **Settings → Backup & restore**.
+2. Choose a local folder or Google Drive.
+3. Select a destination folder. For Google Drive, choose a folder within your signed-in Google Drive for desktop.
+4. Set a backup password of at least 12 characters on the first backup and select **Back up now**.
+
+The app writes or updates an encrypted backup containing the records and original files. Google Drive for desktop syncs the backup when connected.
+
+### Restore
+
+Open **Backup & restore → Restore a backup**, select the backup destination and enter its password. Restore adds missing records and updates older records while preserving newer local records.
+
+Keep the backup password somewhere safe so the backup can be restored on another Windows PC.
+
+## Updates
+
+Select **Settings → Check for updates** to download and verify the latest installer from GitHub. Existing installations can update directly using the same installer.
+
+## Build from source
+
+On Windows x64, install the .NET 10 SDK and run the following PowerShell command from the repository root.
+
+```powershell
+./installer/Build.ps1
+```
+
+The installer is generated at `artifacts/Vehicle Register Setup.exe`.
+
+The application uses .NET, WPF, WebView2, SQLite and a local HTML/CSS/JavaScript interface.
