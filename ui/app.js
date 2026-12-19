@@ -52,6 +52,10 @@ let loaded = false;
 let filter = "all";
 let view = "inventory";
 let current = null;
+let inventoryScroll = 0;
+let settingsRecord = null;
+let cards = true;
+try { cards = localStorage.getItem("inventory-layout") !== "table"; } catch {}
 let dirty = false;
 let formBusy = false;
 let uploadSlot;
@@ -116,7 +120,9 @@ function toast(message, error = false) {
 }
 
 function showView(next, path = "") {
+  if (view === "inventory" && next !== "inventory") inventoryScroll = window.scrollY;
   view = next;
+  $("back").hidden = next === "inventory";
   for (const name of ["inventory", "detail", "form", "settings"])
     $(name + "-view").hidden = name !== next;
   $("breadcrumb-path").textContent = path;
@@ -164,6 +170,16 @@ function openInventory(reset = false, search = false, focus = true) {
   else if (focus) focusHeading($("inventory-title"));
 }
 
+function goBack() {
+  if (view === "inventory" || !abandonForm(true)) return;
+  const record = view === "settings" ? vehicles.find(item => item.id === settingsRecord)
+    : view === "form" ? current : null;
+  if (record) return openDetail(record, true);
+  openInventory(false, false, false);
+  window.scrollTo(0, inventoryScroll);
+  $("inventory-tab").focus({ preventScroll: true });
+}
+
 function normalize(field, value) {
   const text = value.trim().toLocaleLowerCase();
   if (field === "number") return text.replace(/[\s-]/g, "");
@@ -189,6 +205,53 @@ function visibleVehicles() {
 
 function statusBadge(status) {
   return element("span", "badge " + status, statusLabel[status]);
+}
+
+const covers = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting || !target.isConnected) continue;
+    covers.unobserve(target);
+    const { id, slot } = target.dataset;
+    void loadThumbnail(target, { id, slot });
+  }
+}, { rootMargin: "120px" });
+
+async function loadThumbnail(target, options) {
+  try {
+    const src = await invoke("thumbnail", options);
+    if (!src || !target.isConnected) return;
+    const image = element("img");
+    image.alt = documentLabels[options.slot];
+    image.src = src;
+    target.replaceChildren(image);
+  } catch { /* The original can still be opened in the viewer. */ }
+}
+
+function vehicleCover(vehicle, slot) {
+  const cover = element("span", "vehicle-cover");
+  if (slot) {
+    cover.append(icon("camera"));
+    cover.dataset.id = vehicle.id;
+    cover.dataset.slot = slot;
+    covers.observe(cover);
+  } else {
+    cover.append($("car-outline").content.cloneNode(true), element("small", "", "No photos yet"));
+  }
+  return cover;
+}
+
+function makeCard(vehicle) {
+  const card = button("", "vehicle-card", () => openDetail(vehicle));
+  card.setAttribute("aria-label", vehicle.number);
+  const title = element("span", "card-title");
+  title.append(element("strong", "", vehicle.number), statusBadge(vehicle.status));
+  const photos = photoSlots.filter(slot => vehicle.documents[slot]);
+  const info = element("span", "card-info");
+  info.append(icon("person"), element("span", "", vehicle.ownerName), icon("document"),
+    String(Object.keys(vehicle.documents).length - photos.length), icon("camera"), String(photos.length));
+  card.append(title, element("span", "card-model", vehicle.make + " " + vehicle.model + " · " + vehicle.year),
+    vehicleCover(vehicle, photos[0]), info);
+  return card;
 }
 
 function makeRow(vehicle) {
@@ -231,7 +294,13 @@ function renderInventory() {
     stat.setAttribute("aria-pressed", String(selected));
   }
   const shown = visibleVehicles();
-  $("vehicle-rows").replaceChildren(...shown.map(makeRow));
+  covers.disconnect();
+  $("cards-layout").setAttribute("aria-pressed", String(cards));
+  $("table-layout").setAttribute("aria-pressed", String(!cards));
+  $("vehicle-table").hidden = cards;
+  $("vehicle-cards").hidden = !cards || !shown.length;
+  $("vehicle-cards").replaceChildren(...(cards ? shown.map(makeCard) : []));
+  $("vehicle-rows").replaceChildren(...(cards ? [] : shown.map(makeRow)));
   $("records-count").textContent = shown.length === vehicles.length
     ? numberFormat.format(shown.length) + (shown.length === 1 ? " vehicle" : " vehicles")
     : numberFormat.format(shown.length) + " of " + numberFormat.format(vehicles.length) + " vehicles";
@@ -330,75 +399,106 @@ function detailPanel(title, glyph, fields) {
   return panel;
 }
 
-function openDetail(vehicle) {
+function openDetail(vehicle, resume = false) {
   hideSuggestions();
   current = vehicle;
-  const header = element("header", "page-header");
-  const heading = element("div");
-  const titleLine = element("div", "detail-title");
-  const title = element("h1", "", vehicle.number);
-  titleLine.append(title, statusBadge(vehicle.status));
-  heading.append(titleLine, element("p", "", vehicle.make + " " + vehicle.model + " · " + vehicle.year));
-  const edit = button("Edit vehicle", "button primary", () => openForm(vehicle));
-  edit.prepend(icon("edit"));
-  header.append(heading, edit);
-  const grid = element("div", "detail-grid");
-  const vehiclePanel = detailPanel("Vehicle details", "car", [
-    ["Vehicle number", vehicle.number], ["Manufacture year", String(vehicle.year)],
-    ["Make", vehicle.make], ["Model", vehicle.model],
-    ["Kilometers traveled", vehicle.kilometers === null ? "" : numberFormat.format(vehicle.kilometers) + " km"]
-  ]);
-  const ownerPanel = detailPanel("Owner details", "person", [
-    ["Owner name", vehicle.ownerName], ["Owner phone number", vehicle.ownerPhone]
-  ]);
-  const documents = element("div", "document-list");
-  documents.append(...ownerDocumentGroups(slot => vehicle.documents[slot], false));
-  ownerPanel.append(documents);
-  const vehicleColumn = element("div", "record-column");
-  const ownerColumn = element("div", "record-column");
-  vehicleColumn.append(vehiclePanel);
-  ownerColumn.append(ownerPanel);
-  grid.append(vehicleColumn, ownerColumn);
-  const photoPanel = detailPanel("Vehicle photos", "camera", []);
-  photoPanel.classList.add("photo-panel");
-  const photoGrid = element("div", "photo-grid");
-  for (const slot of photoSlots)
-    photoGrid.append(photoCard(slot, vehicle.documents[slot], false));
-  photoPanel.append(photoGrid);
+  const photos = photoSlots.filter(slot => vehicle.documents[slot]);
   const extras = sortedDocuments(vehicle.additionalDocuments);
   const buyerFiles = extras.filter(([slot]) => slot.startsWith(buyerPrefix));
   const generalFiles = extras.filter(([slot]) => !slot.startsWith(buyerPrefix));
-  const showBuyer = vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone ||
-    buyerAadhaarSlots.some(slot => vehicle.documents[slot]) || buyerFiles.length;
-  if (showBuyer) {
-    const buyerPanel = detailPanel("Buyer details", "people", [
-      ["Buyer name", vehicle.buyerName], ["Buyer phone number", vehicle.buyerPhone]
+  const attached = slots => slots.filter(slot => vehicle.documents[slot]).map(slot => [slot, documentLabels[slot]]);
+  const ownerFiles = attached([...ownerAadhaarSlots, ...rcSlots, "noc"]);
+  const buyerIds = attached(buyerAadhaarSlots);
+  const buyerCount = buyerIds.length + buyerFiles.length;
+  const showBuyer = vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone || buyerCount;
+  $("record-number").textContent = vehicle.number;
+  $("record-status").replaceChildren(statusBadge(vehicle.status));
+  $("record-description").textContent = vehicle.make + " " + vehicle.model + " · " + vehicle.year;
+  $("record-doc-count").textContent = Object.keys(vehicle.documents).length - photos.length;
+  $("record-photo-count").textContent = photos.length + " / 4";
+
+  const summary = detailPanel("Vehicle details", "car", [
+    ["Make", vehicle.make], ["Model", vehicle.model], ["Manufacture year", String(vehicle.year)],
+    ["Kilometers traveled", vehicle.kilometers === null ? "" : numberFormat.format(vehicle.kilometers) + " km"]
+  ]);
+  const cover = button("", "hero-photo", () => {
+    if (photos.length) openPreview(photos[0], vehicle.documents[photos[0]], documentLabels[photos[0]]);
+    else openForm(vehicle, "photos-tab");
+  });
+  cover.setAttribute("aria-label", photos.length ? "View " + documentLabels[photos[0]] : "Add photos");
+  cover.append(vehicleCover(vehicle, photos[0]), element("span", "cover-action", photos.length ? "View photo" : "Add photos"));
+  summary.insertBefore(cover, summary.lastChild);
+  $("record-vehicle").replaceChildren(summary);
+
+  const contacts = $("record-contacts");
+  contacts.replaceChildren();
+  for (const person of ["owner", "buyer"]) {
+    const buyer = person === "buyer";
+    if (buyer && !showBuyer) continue;
+    const title = buyer ? "Buyer" : "Owner";
+    const panel = detailPanel(title + " details", buyer ? "people" : "person", [
+      [title + " name", vehicle[person + "Name"]], [title + " phone number", vehicle[person + "Phone"]]
     ]);
-    const buyerDoc = element("div", "document-list");
-    buyerDoc.append(documentPair("Buyer Aadhaar", buyerAadhaarSlots, slot => vehicle.documents[slot], false));
-    buyerPanel.append(buyerDoc);
-    if (buyerFiles.length) {
-      buyerPanel.classList.add("additional-panel");
-      const list = element("div", "document-list");
-      for (const [slot, label] of buyerFiles)
-        list.append(documentRow(slot, vehicle.documents[slot], false, label));
-      buyerPanel.append(element("h3", "document-heading", "Additional buyer documents"), list);
-    }
-    vehicleColumn.append(buyerPanel);
+    const count = buyer ? buyerCount : ownerFiles.length + generalFiles.length;
+    const label = buyer ? "Buyer documents" : "Owner & vehicle documents";
+    const link = button(count ? label + " (" + count + ")" : "Add " + label.toLowerCase(), "text-button", () => {
+      if (count) {
+        $("file-filter").value = "";
+        filterDocuments();
+        selectTab("files-tab");
+        $("files-tab").focus({ preventScroll: true });
+        $(person + "-group").scrollIntoView({ block: "nearest" });
+      } else {
+        openForm(vehicle, "documents-tab");
+        $(person + "-files").scrollIntoView({ block: "nearest" });
+      }
+    });
+    link.append(icon("right"));
+    panel.append(link);
+    contacts.append(panel);
   }
-  grid.append(photoPanel);
-  if (generalFiles.length) {
-    const panel = detailPanel("Additional documents", "document", []);
-    panel.classList.add("additional-panel");
-    const list = element("div", "document-list");
-    for (const [slot, label] of generalFiles)
+
+  $("file-filter").value = "";
+  $("record-files").replaceChildren();
+  for (const [id, title, files] of [
+    ["owner", "Owner & vehicle documents", [...ownerFiles, ...generalFiles]],
+    ["buyer", "Buyer documents", [...buyerIds, ...buyerFiles]]
+  ]) {
+    if (!files.length) continue;
+    const group = element("section", "additional-panel");
+    group.id = id + "-group";
+    const list = element("div", "file-grid");
+    for (const [slot, label] of files)
       list.append(documentRow(slot, vehicle.documents[slot], false, label));
-    panel.append(list);
-    (showBuyer ? ownerColumn : vehicleColumn).append(panel);
+    group.append(element("h2", "", title), list);
+    $("record-files").append(group);
   }
-  $("detail-view").replaceChildren(header, grid);
+  filterDocuments();
+  const gallery = $("record-photos");
+  gallery.replaceChildren(...photos.map(slot => photoCard(slot, vehicle.documents[slot], false)));
+  if (!photos.length) gallery.append(element("p", "", "No vehicle photos yet."));
+  const editPhotos = button(photos.length ? "Manage photos" : "Add photos", "button secondary", () => openForm(vehicle, "photos-tab"));
+  gallery.append(editPhotos);
+  const previous = $("detail-view").querySelector('[role="tab"].selected');
+  selectTab(resume && previous ? previous.id : "overview-tab");
   showView("detail", vehicle.number);
-  focusHeading(title);
+  focusHeading($("record-number"));
+}
+
+function filterDocuments() {
+  const term = $("file-filter").value.trim().toLocaleLowerCase();
+  let matches = 0;
+  for (const group of $("record-files").children) {
+    let visible = 0;
+    for (const row of group.querySelectorAll(".document-row")) {
+      row.hidden = !row.querySelector(".document-label").textContent.toLocaleLowerCase().includes(term);
+      if (!row.hidden) visible++;
+    }
+    group.hidden = !visible;
+    matches += visible;
+  }
+  $("no-files").hidden = matches > 0;
+  $("no-files").textContent = term ? "No matching documents." : "No documents yet. Choose Edit vehicle to add files.";
 }
 
 function chooseDocument(slot) {
@@ -483,13 +583,7 @@ function photoCard(slot, name, editable) {
   if (name) {
     const attachment = editable ? changes.get(slot) : null;
     const options = attachment ? { token: attachment.token, slot } : { id: current.id, slot };
-    void invoke("thumbnail", options).then(src => {
-      if (!src || !card.isConnected) return;
-      const image = element("img");
-      image.alt = documentLabels[slot];
-      image.src = src;
-      thumbnail.replaceChildren(image);
-    }).catch(() => {});
+    void loadThumbnail(thumbnail, options);
   }
   return card;
 }
@@ -519,9 +613,8 @@ function renderFormDocs(focusSlot) {
   if (focusSlot) form.querySelector('[data-slot="' + focusSlot + '"]').focus();
 }
 
-const formTabs = [...form.querySelectorAll('[role="tab"]')];
-function showFormTab(id) {
-  for (const tab of formTabs) {
+function selectTab(id) {
+  for (const tab of $(id).parentElement.children) {
     const active = tab.id === id;
     tab.classList.toggle("selected", active);
     tab.setAttribute("aria-selected", String(active));
@@ -542,7 +635,7 @@ function updateFileCounts() {
   $("photo-count").textContent = photos + " / 4";
 }
 
-function openForm(vehicle = null) {
+function openForm(vehicle = null, tab = "details-tab") {
   if (!abandonForm(true)) return;
   hideSuggestions();
   form.reset();
@@ -556,7 +649,7 @@ function openForm(vehicle = null) {
   $("form-error").hidden = true;
   $("save-vehicle").disabled = false;
   showView("form", vehicle ? "Edit " + vehicle.number : "Add vehicle");
-  showFormTab("details-tab");
+  selectTab(tab);
   additionalDocuments = Object.fromEntries(sortedDocuments(vehicle?.additionalDocuments ?? {}));
   renderAdditionalDocuments();
   renderFormDocs();
@@ -642,7 +735,7 @@ async function saveVehicle(event) {
   if (formBusy) return;
   const unfinished = documentInputs.find(({ name }) => name.value.trim());
   if (unfinished) {
-    showFormTab("documents-tab");
+    selectTab("documents-tab");
     unfinished.name.focus();
     formError("Upload a file for the new document or clear its name.");
     return;
@@ -664,7 +757,7 @@ async function saveVehicle(event) {
     changes.clear();
     dirty = false;
     form.reset();
-    openDetail(saved);
+    openDetail(saved, Boolean(data.id));
     toast("Vehicle saved");
   } catch (error) {
     formError(error.message);
@@ -773,6 +866,19 @@ async function movePage(offset) {
   }
 }
 
+$("back").addEventListener("click", goBack);
+$("file-filter").addEventListener("input", filterDocuments);
+$("edit-vehicle").addEventListener("click", () => {
+  const tab = !$("files-pane").hidden ? "documents-tab" : !$("gallery-pane").hidden ? "photos-tab" : "details-tab";
+  openForm(current, tab);
+});
+for (const layout of ["cards", "table"]) {
+  $(layout + "-layout").addEventListener("click", () => {
+    cards = layout === "cards";
+    try { localStorage.setItem("inventory-layout", layout); } catch {}
+    renderInventory();
+  });
+}
 $("breadcrumb-home").addEventListener("click", () => openInventory());
 $("inventory-tab").addEventListener("click", () => openInventory());
 $("settings-tab").addEventListener("click", () => void openSettings());
@@ -825,25 +931,32 @@ query.addEventListener("keydown", event => {
   query.setAttribute("aria-activedescendant", "suggestion-" + choiceIndex);
 });
 window.addEventListener("keydown", event => {
+  if (event.altKey && event.key === "ArrowLeft" && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    goBack();
+    return;
+  }
   if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f" && !viewer.open && !backupDialog.open && !storageDialog.open && !updateDialog.open) {
     event.preventDefault();
     openInventory(false, true);
   }
 });
-for (const [index, tab] of formTabs.entries()) {
-  tab.addEventListener("click", () => showFormTab(tab.id));
+for (const tab of document.querySelectorAll('[role="tab"]')) {
+  tab.addEventListener("click", () => selectTab(tab.id));
   tab.addEventListener("keydown", event => {
-    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: formTabs.length - 1 }[event.key];
+    const tabs = [...tab.parentElement.children];
+    const index = tabs.indexOf(tab);
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    const target = formTabs[(next + formTabs.length) % formTabs.length];
-    showFormTab(target.id);
+    const target = tabs[(next + tabs.length) % tabs.length];
+    selectTab(target.id);
     target.focus();
   });
 }
 for (const link of form.querySelectorAll("[data-docs]")) {
   link.addEventListener("click", () => {
-    showFormTab("documents-tab");
+    selectTab("documents-tab");
     const section = $(link.dataset.docs);
     section.querySelector("button").focus({ preventScroll: true });
     section.scrollIntoView({ block: "nearest" });
@@ -852,7 +965,7 @@ for (const link of form.querySelectorAll("[data-docs]")) {
 form.addEventListener("invalid", event => {
   if (event.target !== form.querySelector("input:invalid")) return;
   const pane = event.target.closest('[role="tabpanel"]');
-  if (pane) showFormTab(pane.getAttribute("aria-labelledby"));
+  if (pane) selectTab(pane.getAttribute("aria-labelledby"));
 }, true);
 form.addEventListener("input", event => {
   dirty = true;
@@ -885,7 +998,7 @@ upload.addEventListener("change", () => {
 });
 $("cancel-edit").addEventListener("click", () => {
   if (!abandonForm(false)) return;
-  if (current) openDetail(current);
+  if (current) openDetail(current, true);
   else openInventory();
 });
 function closeViewer() {
@@ -1148,7 +1261,8 @@ async function refreshStartup() {
 }
 
 async function openSettings() {
-  if (!abandonForm(true)) return;
+  if (view === "settings" || !abandonForm(true)) return;
+  settingsRecord = current?.id;
   current = null;
   hideSuggestions();
   showView("settings");

@@ -12,6 +12,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumb">
+        <button type="button" id="back" class="button secondary" title="Back (Alt + Left)" hidden><span class="icon left" aria-hidden="true"></span>Back</button>
         <button type="button" id="breadcrumb-home" class="brand">
           <span class="brand-icon icon car" aria-hidden="true"></span>Vehicle Register
         </button>
@@ -27,17 +28,21 @@
         <header class="page-header">
           <h1 id="inventory-title">Vehicle inventory</h1>
           <div class="page-actions">
+            <div class="layout-switch" role="group" aria-label="Inventory layout">
+              <button type="button" id="cards-layout" aria-label="Card view" title="Card view" aria-pressed="true"><span class="icon tiles" aria-hidden="true"></span></button>
+              <button type="button" id="table-layout" aria-label="Table view" title="Table view" aria-pressed="false"><span class="icon rows" aria-hidden="true"></span></button>
+            </div>
             <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
           </div>
         </header>
         <div class="stats" role="group" aria-label="Filter by vehicle status">
-          <button type="button" class="stat selected" data-filter="all" aria-pressed="true" aria-controls="vehicle-rows">
+          <button type="button" class="stat selected" data-filter="all" aria-pressed="true" aria-controls="vehicle-cards vehicle-rows">
             All vehicles <strong id="count-all">—</strong>
           </button>
-          <button type="button" class="stat" data-filter="stock" aria-pressed="false" aria-controls="vehicle-rows">
+          <button type="button" class="stat" data-filter="stock" aria-pressed="false" aria-controls="vehicle-cards vehicle-rows">
             In stock <strong id="count-stock">—</strong>
           </button>
-          <button type="button" class="stat" data-filter="sold" aria-pressed="false" aria-controls="vehicle-rows">
+          <button type="button" class="stat" data-filter="sold" aria-pressed="false" aria-controls="vehicle-cards vehicle-rows">
             Sold <strong id="count-sold">—</strong>
           </button>
         </div>
@@ -66,7 +71,8 @@
               </select>
             </div>
           </section>
-          <div class="table-scroll">
+          <div id="vehicle-cards" class="vehicle-cards"></div>
+          <div class="table-scroll" id="vehicle-table" hidden>
             <table>
               <thead><tr><th scope="col">Vehicle</th><th scope="col">Owner</th><th scope="col">Buyer</th><th scope="col">Status</th><th scope="col">Documents</th><th scope="col">Photos</th><th scope="col"><span class="sr-only">Open record</span></th></tr></thead>
               <tbody id="vehicle-rows"></tbody>
@@ -133,7 +139,36 @@
           </section>
         </div>
       </section>
-      <section id="detail-view" class="page" aria-label="Vehicle details" hidden></section>
+      <section id="detail-view" class="page" aria-label="Vehicle details" hidden>
+        <header class="page-header">
+          <div>
+            <div class="detail-title"><h1 id="record-number"></h1><span id="record-status"></span></div>
+            <p id="record-description"></p>
+          </div>
+          <button type="button" id="edit-vehicle" class="button primary"><span class="icon edit" aria-hidden="true"></span>Edit vehicle</button>
+        </header>
+        <div class="stats" role="tablist" aria-label="View vehicle">
+          <button type="button" class="stat" role="tab" id="overview-tab" aria-controls="overview-pane">Overview</button>
+          <button type="button" class="stat" role="tab" id="files-tab" aria-controls="files-pane">Documents <strong id="record-doc-count"></strong></button>
+          <button type="button" class="stat" role="tab" id="gallery-tab" aria-controls="gallery-pane">Photos <strong id="record-photo-count"></strong></button>
+        </div>
+        <div class="panel form-sheet">
+          <div id="overview-pane" class="detail-grid" role="tabpanel" aria-labelledby="overview-tab">
+            <div id="record-vehicle"></div>
+            <div id="record-contacts"></div>
+          </div>
+          <div id="files-pane" role="tabpanel" aria-labelledby="files-tab" hidden>
+            <label class="search-box"><span class="icon search" aria-hidden="true"></span>
+              <input type="search" id="file-filter" aria-label="Find a document" placeholder="Search documents by name or file">
+            </label>
+            <div id="record-files"></div>
+            <p id="no-files" class="empty-state" hidden></p>
+          </div>
+          <div id="gallery-pane" role="tabpanel" aria-labelledby="gallery-tab" hidden>
+            <div id="record-photos" class="photo-grid"></div>
+          </div>
+        </div>
+      </section>
       <section id="form-view" class="page" aria-labelledby="form-title" hidden>
         <header class="page-header">
           <div><h1 id="form-title">Add vehicle</h1><p>Select Sold to add buyer details. All documents and photos are optional.</p></div>
@@ -319,6 +354,17 @@
       <button type="button" id="zoom-preview" class="button secondary" aria-pressed="false" disabled>Zoom in</button>
     </footer>
   </dialog>
+  <template id="car-outline">
+    <svg class="car-outline" viewBox="0 0 360 134" fill="none" aria-hidden="true">
+      <ellipse cx="180" cy="112" rx="155" ry="7" fill="currentColor" opacity=".09"/>
+      <g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 87l4-9 3-25 29-5 59-25q37-10 95-2 17 2 65 37l46 9q15 3 22 15l4 15-7 3h-23a28 28 0 0 0-56 0H106a28 28 0 0 0-56 0l-29-4z" fill="currentColor" fill-opacity=".09"/>
+        <path d="M61 50l54-21q17-5 41-5l-4 29zm101-26q35 0 47 5l45 29-95-5zM24 57l21 4 5 7-27-4m312 15-32-5 8 9 28 3M117 93l127-3M153 59l1 30m10-23h14m-65-3h14"/>
+        <circle cx="78" cy="96" r="21"/><circle cx="78" cy="96" r="11"/>
+        <circle cx="285" cy="96" r="21"/><circle cx="285" cy="96" r="11"/>
+      </g>
+    </svg>
+  </template>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

@@ -2,6 +2,8 @@
 
 Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tracks stock and sales, searches vehicle and contact details, previews attached images and PDFs, and stores photos of the front, rear, left and right sides of each vehicle.
 
+Choose **Card view** to browse by photo or **Table view** to compare records. Open a vehicle to see its overview, search its documents or browse its photos. **Back** (Alt + Left) returns to the previous screen and keeps inventory filters and search text.
+
 Attach the front and back of the owner's Aadhaar, buyer's Aadhaar and vehicle RC book separately. NOC is optional.
 
 When adding or editing a vehicle, switch between **Details**, **Documents** and **Photos** without losing unsaved changes. Select **Sold** to enter the buyer's name and phone number directly below the vehicle status. **Buyer documents** takes you to the buyer's Aadhaar and additional files, such as address proof or a sale agreement. Switching back to **In stock** preserves buyer information and files. **Save vehicle** saves all three tabs.

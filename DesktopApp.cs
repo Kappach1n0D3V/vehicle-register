@@ -359,6 +359,8 @@ internal sealed class RegisterWindow : Window
         var attachment = request.TryGetProperty("token", out var token)
             ? pending.GetValueOrDefault(token.GetString() ?? "")
             : GetStoredDocument(String(request, "id"), slot);
+        if (attachment?.Type == "webp")
+            return ImageUrl(attachment.Contents, "image/webp");
         if (attachment is null || attachment.Type != "image")
             return null;
         return ImageUrl(DecodeImage(attachment.Contents, 360), "image/png");
