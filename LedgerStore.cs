@@ -30,7 +30,11 @@ internal sealed class LedgerStore : IDisposable
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal static readonly HashSet<string> PhotoSlots = new() { "photoFront", "photoRear", "photoLeft", "photoRight" };
-    internal static readonly HashSet<string> Slots = new(PhotoSlots) { "ownerAadhaar", "noc", "rc", "buyerAadhaar" };
+    // Existing document IDs are the front sides, preserving earlier records and backups.
+    internal static readonly HashSet<string> Slots = new(PhotoSlots)
+    {
+        "ownerAadhaar", "ownerAadhaarBack", "rc", "rcBack", "buyerAadhaar", "buyerAadhaarBack", "noc"
+    };
     private readonly SqliteConnection database;
 
     static LedgerStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());

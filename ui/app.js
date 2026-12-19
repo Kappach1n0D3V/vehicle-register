@@ -22,9 +22,14 @@ const searchable = {
   buyerName: "Buyer name", buyerPhone: "Buyer phone"
 };
 const documentLabels = {
-  ownerAadhaar: "Owner Aadhaar", noc: "NOC", rc: "RC book", buyerAadhaar: "Buyer Aadhaar",
+  ownerAadhaar: "Owner Aadhaar front", ownerAadhaarBack: "Owner Aadhaar back",
+  rc: "RC book front", rcBack: "RC book back",
+  buyerAadhaar: "Buyer Aadhaar front", buyerAadhaarBack: "Buyer Aadhaar back", noc: "NOC",
   photoFront: "Front photo", photoRear: "Rear photo", photoLeft: "Left side photo", photoRight: "Right side photo"
 };
+const ownerAadhaarSlots = ["ownerAadhaar", "ownerAadhaarBack"];
+const rcSlots = ["rc", "rcBack"];
+const buyerAadhaarSlots = ["buyerAadhaar", "buyerAadhaarBack"];
 const photoSlots = ["photoFront", "photoRear", "photoLeft", "photoRight"];
 const imageExtensions = ".jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff";
 const placeholders = {
@@ -341,8 +346,7 @@ function openDetail(vehicle) {
     ["Owner name", vehicle.ownerName], ["Owner phone number", vehicle.ownerPhone]
   ]);
   const documents = element("div", "document-list");
-  for (const slot of ["ownerAadhaar", "noc", "rc"])
-    documents.append(documentRow(slot, vehicle.documents[slot], false));
+  documents.append(...ownerDocumentGroups(slot => vehicle.documents[slot], false));
   ownerPanel.append(documents);
   grid.append(vehiclePanel, ownerPanel);
   const photoPanel = detailPanel("Vehicle photos", "camera", []);
@@ -351,12 +355,12 @@ function openDetail(vehicle) {
   for (const slot of photoSlots)
     photoGrid.append(photoCard(slot, vehicle.documents[slot], false));
   photoPanel.append(photoGrid);
-  if (vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone || vehicle.documents.buyerAadhaar) {
+  if (vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone || buyerAadhaarSlots.some(slot => vehicle.documents[slot])) {
     const buyerPanel = detailPanel("Buyer details", "people", [
       ["Buyer name", vehicle.buyerName], ["Buyer phone number", vehicle.buyerPhone]
     ]);
     const buyerDoc = element("div", "document-list");
-    buyerDoc.append(documentRow("buyerAadhaar", vehicle.documents.buyerAadhaar, false));
+    buyerDoc.append(documentPair("Buyer Aadhaar", buyerAadhaarSlots, slot => vehicle.documents[slot], false));
     buyerPanel.append(buyerDoc);
     grid.append(buyerPanel);
   }
@@ -366,13 +370,13 @@ function openDetail(vehicle) {
   focusHeading(title);
 }
 
-function documentRow(slot, name, editable) {
+function documentRow(slot, name, editable, displayLabel = documentLabels[slot]) {
   const label = documentLabels[slot];
   const row = element("div", "document-row");
   const summary = element("div", "document-label");
   const fileName = element("small", "", name || "No file attached");
   if (name) fileName.title = name;
-  summary.append(element("strong", "", label), fileName);
+  summary.append(element("strong", "", displayLabel), fileName);
   row.append(icon("document"), summary);
   if (name) {
     const viewButton = button("View", "button secondary", () => void openPreview(slot, name));
@@ -400,6 +404,24 @@ function documentRow(slot, name, editable) {
   return row;
 }
 
+function documentPair(title, slots, getName, editable) {
+  const group = element("section", "document-group");
+  group.setAttribute("aria-label", title);
+  const faces = element("div", "document-face-grid");
+  for (const [index, slot] of slots.entries())
+    faces.append(documentRow(slot, getName(slot), editable, index === 0 ? "Front" : "Back"));
+  group.append(element("h3", "document-group-title", title), faces);
+  return group;
+}
+
+function ownerDocumentGroups(getName, editable) {
+  return [
+    documentPair("Owner Aadhaar", ownerAadhaarSlots, getName, editable),
+    documentPair("RC book", rcSlots, getName, editable),
+    documentRow("noc", getName("noc"), editable, "NOC · Optional")
+  ];
+}
+
 function photoCard(slot, name, editable) {
   const card = element("article", "photo-card");
   const thumbnail = element("div", "photo-thumb");
@@ -419,14 +441,14 @@ function photoCard(slot, name, editable) {
   return card;
 }
 
+function draftDocumentName(slot) {
+  return changes.has(slot) ? changes.get(slot)?.name : current?.documents[slot];
+}
+
 function renderFormDocs(focusSlot) {
-  const make = (slot, photo = false) => {
-    const name = changes.has(slot) ? changes.get(slot)?.name : current?.documents[slot];
-    return photo ? photoCard(slot, name, true) : documentRow(slot, name, true);
-  };
-  $("form-owner-docs").replaceChildren(...["ownerAadhaar", "noc", "rc"].map(slot => make(slot)));
-  $("form-buyer-docs").replaceChildren(make("buyerAadhaar"));
-  $("form-vehicle-photos").replaceChildren(...photoSlots.map(slot => make(slot, true)));
+  $("form-owner-docs").replaceChildren(...ownerDocumentGroups(draftDocumentName, true));
+  $("form-buyer-docs").replaceChildren(documentPair("Buyer Aadhaar", buyerAadhaarSlots, draftDocumentName, true));
+  $("form-vehicle-photos").replaceChildren(...photoSlots.map(slot => photoCard(slot, draftDocumentName(slot), true)));
   if (focusSlot) form.querySelector('[data-slot="' + focusSlot + '"]').focus();
 }
 
@@ -453,7 +475,7 @@ function updateBuyerFields() {
   const sold = form.elements.status.value === "sold";
   const name = form.elements.buyerName;
   const phone = form.elements.buyerPhone;
-  const buyerDoc = changes.has("buyerAadhaar") ? changes.get("buyerAadhaar") : current?.documents.buyerAadhaar;
+  const buyerDoc = buyerAadhaarSlots.some(slot => draftDocumentName(slot));
   $("form-buyer").hidden = !(sold || name.value || phone.value || buyerDoc);
   name.required = sold;
   phone.required = sold;

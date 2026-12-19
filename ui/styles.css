@@ -247,6 +247,12 @@ tbody tr:hover { background: #f8fbf7; cursor: pointer; }
 .document-row .button { padding-inline: 8px; }
 .document-row .icon-button { width: 29px; }
 .document-row .icon-button .icon { font-size: 11px; }
+.document-group { padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
+.document-group-title { margin-bottom: 8px; font-size: 13px; }
+.document-face-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.document-face-grid .document-row { align-items: center; flex-wrap: wrap; gap: 5px; padding: 7px; background: #f8faf7; }
+.document-face-grid .document-label { flex: 1 1 calc(100% - 35px); }
+.document-face-grid .document-row > .icon { display: inline-grid; }
 .photo-help { color: var(--muted); font-size: 12px; margin: -5px 0 11px; }
 .photo-panel { grid-column: 1 / -1; }
 .photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -389,6 +395,7 @@ tbody tr:hover { background: #f8fbf7; cursor: pointer; }
 :root[data-theme="dark"] :is(.document-row, .status-field label) { border-color: #3a5042; }
 :root[data-theme="dark"] .status-field label:has(:checked) { background: #284234; border-color: #699078; }
 :root[data-theme="dark"] .document-row > .icon { background: #2b4435; color: #a3d6b6; }
+:root[data-theme="dark"] .document-face-grid .document-row { background: #23352a; }
 :root[data-theme="dark"] .photo-thumb { background: #17251d; color: #8aae98; }
 :root[data-theme="dark"] .detail-fields div { background: #23352a; }
 :root[data-theme="dark"] .detail-fields dd { color: #dfebe3; }

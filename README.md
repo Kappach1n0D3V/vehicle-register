@@ -2,6 +2,8 @@
 
 Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tracks stock and sales, searches vehicle and contact details, previews attached images and PDFs, and stores photos of the front, rear, left and right sides of each vehicle.
 
+Attach the front and back of the owner's Aadhaar, buyer's Aadhaar and vehicle RC book separately. NOC is optional.
+
 Open **Settings** to change Windows startup, dark mode, data location and backups. The Windows startup switch controls the scheduled launch at sign-in, and updates preserve the setting. **Check for updates** downloads and verifies a newer public GitHub release.
 
 Download **Vehicle-Register-Setup.exe** from the [latest release](../../releases/latest). Setup adds a desktop shortcut and configures the app to open at Windows sign-in.
