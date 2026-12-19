@@ -144,56 +144,66 @@
       <section id="detail-view" class="page" aria-label="Vehicle details" hidden></section>
       <section id="form-view" class="page" aria-labelledby="form-title" hidden>
         <header class="page-header">
-          <div><h1 id="form-title">Add vehicle</h1><p>Enter the vehicle, owner, and sale details.</p></div>
+          <div><h1 id="form-title">Add vehicle</h1><p>Select Sold to add buyer details. All documents and photos are optional.</p></div>
         </header>
         <form id="vehicle-form">
           <input type="file" id="document-upload" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff" hidden>
           <div class="form-grid">
-            <section class="panel form-panel" aria-labelledby="vehicle-heading">
-              <h2 id="vehicle-heading"><span class="form-icon icon car" aria-hidden="true"></span>Vehicle details</h2>
-              <div class="form-fields">
-                <label class="field">Vehicle number<input name="number" required maxlength="24" placeholder="e.g. MH 12 AB 1234" spellcheck="false"></label>
-                <label class="field">Make<input name="make" required maxlength="80" placeholder="e.g. Maruti Suzuki"></label>
-                <label class="field">Model<input name="model" required maxlength="80" placeholder="e.g. Swift"></label>
-                <label class="field">Manufacture year<input name="year" type="number" min="1886" step="1" required placeholder="e.g. 2022"></label>
-                <label class="field"><span>Kilometers traveled <small>Optional</small></span><input name="kilometers" type="number" min="0" max="99999999" step="1" placeholder="e.g. 54000"></label>
-              </div>
-              <fieldset class="status-field">
-                <legend>Vehicle status</legend>
-                <label><input type="radio" name="status" value="stock" checked><span>In stock</span></label>
-                <label><input type="radio" name="status" value="sold"><span>Sold</span></label>
-              </fieldset>
-            </section>
-            <section class="panel form-panel" aria-labelledby="owner-heading">
-              <h2 id="owner-heading"><span class="form-icon icon person" aria-hidden="true"></span>Owner details</h2>
-              <div class="form-fields">
-                <label class="field">Owner name<input name="ownerName" required maxlength="120" placeholder="Full name"></label>
-                <label class="field">Owner phone number<input name="ownerPhone" type="tel" required maxlength="25" placeholder="e.g. +91 98765 43210"></label>
-              </div>
-              <div class="document-heading"><h3>Owner &amp; vehicle documents</h3><small>Images or PDF · Up to 20 MB each</small></div>
-              <div id="form-owner-docs" class="document-list"></div>
-            </section>
+            <div class="record-column" id="vehicle-column">
+              <section class="panel form-panel" aria-labelledby="vehicle-heading">
+                <h2 id="vehicle-heading"><span class="form-icon icon car" aria-hidden="true"></span>Vehicle details</h2>
+                <div class="form-fields">
+                  <label class="field">Vehicle number<input name="number" required maxlength="24" placeholder="e.g. MH 12 AB 1234" spellcheck="false"></label>
+                  <label class="field">Make<input name="make" required maxlength="80" placeholder="e.g. Maruti Suzuki"></label>
+                  <label class="field">Model<input name="model" required maxlength="80" placeholder="e.g. Swift"></label>
+                  <label class="field">Manufacture year<input name="year" type="number" min="1886" step="1" required placeholder="e.g. 2022"></label>
+                  <label class="field"><span>Kilometers traveled <small>Optional</small></span><input name="kilometers" type="number" min="0" max="99999999" step="1" placeholder="e.g. 54000"></label>
+                  <fieldset class="status-field">
+                    <legend>Vehicle status</legend>
+                    <label><input type="radio" name="status" value="stock" checked><span>In stock</span></label>
+                    <label><input type="radio" name="status" value="sold" aria-controls="form-buyer"><span>Sold</span></label>
+                  </fieldset>
+                </div>
+              </section>
+              <section class="panel form-panel additional-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
+                <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details<small id="buyer-requirement">Required for sold vehicles</small></h2>
+                <div class="form-fields">
+                  <label class="field">Buyer name<input name="buyerName" maxlength="120" placeholder="Full name"></label>
+                  <label class="field">Buyer phone number<input name="buyerPhone" type="tel" maxlength="25" placeholder="e.g. +91 98765 43210"></label>
+                </div>
+                <div id="form-buyer-docs" class="document-list buyer-docs"></div>
+                <div class="document-heading"><h3>Additional buyer documents</h3><small>Any file type · Up to 20 MB each</small></div>
+                <div id="form-buyer-additional-docs" class="document-list"></div>
+                <div class="add-document">
+                  <label class="field">Buyer document name<input id="buyer-additional-name" maxlength="120" placeholder="e.g. Address proof"></label>
+                  <button type="button" id="add-buyer-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload buyer document</button>
+                </div>
+              </section>
+            </div>
+            <div class="record-column" id="owner-column">
+              <section class="panel form-panel" aria-labelledby="owner-heading">
+                <h2 id="owner-heading"><span class="form-icon icon person" aria-hidden="true"></span>Owner details</h2>
+                <div class="form-fields">
+                  <label class="field">Owner name<input name="ownerName" required maxlength="120" placeholder="Full name"></label>
+                  <label class="field">Owner phone number<input name="ownerPhone" type="tel" required maxlength="25" placeholder="e.g. +91 98765 43210"></label>
+                </div>
+                <div class="document-heading"><h3>Owner &amp; vehicle documents</h3><small>Images or PDF · Up to 20 MB each</small></div>
+                <div id="form-owner-docs" class="document-list"></div>
+              </section>
+              <section class="panel form-panel additional-panel" id="general-documents" aria-labelledby="additional-heading">
+                <h2 id="additional-heading"><span class="form-icon icon document" aria-hidden="true"></span>Additional documents</h2>
+                <p class="photo-help">Owner and vehicle files · Any file type · Up to 20 MB each</p>
+                <div id="form-additional-docs" class="document-list"></div>
+                <div class="add-document">
+                  <label class="field">Document name<input id="additional-name" maxlength="120" placeholder="e.g. Insurance policy"></label>
+                  <button type="button" id="add-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload document</button>
+                </div>
+              </section>
+            </div>
             <section class="panel form-panel photo-panel" aria-labelledby="photos-heading">
               <h2 id="photos-heading"><span class="form-icon icon camera" aria-hidden="true"></span>Vehicle photos</h2>
               <p class="photo-help">Front, rear, left and right · Up to 20 MB per image</p>
               <div id="form-vehicle-photos" class="photo-grid"></div>
-            </section>
-            <section class="panel form-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
-              <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details</h2>
-              <div class="form-fields">
-                <label class="field">Buyer name<input name="buyerName" maxlength="120" placeholder="Full name"></label>
-                <label class="field">Buyer phone number<input name="buyerPhone" type="tel" maxlength="25" placeholder="e.g. +91 98765 43210"></label>
-              </div>
-              <div id="form-buyer-docs" class="document-list buyer-docs"></div>
-            </section>
-            <section class="panel form-panel additional-panel" aria-labelledby="additional-heading">
-              <h2 id="additional-heading"><span class="form-icon icon document" aria-hidden="true"></span>Additional documents</h2>
-              <p class="photo-help">Add as many files as you need · Any file type · Up to 20 MB each</p>
-              <div id="form-additional-docs" class="document-list"></div>
-              <div class="add-document">
-                <label class="field">Document name<input id="additional-name" maxlength="120" placeholder="e.g. Insurance policy"></label>
-                <button type="button" id="add-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload document</button>
-              </div>
             </section>
           </div>
           <div class="form-footer">

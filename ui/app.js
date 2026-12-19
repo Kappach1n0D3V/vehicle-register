@@ -30,6 +30,11 @@ const documentLabels = {
 const ownerAadhaarSlots = ["ownerAadhaar", "ownerAadhaarBack"];
 const rcSlots = ["rc", "rcBack"];
 const buyerAadhaarSlots = ["buyerAadhaar", "buyerAadhaarBack"];
+const buyerPrefix = "extra-buyer-";
+const documentInputs = [
+  { prefix: "extra-", name: $("additional-name"), button: $("add-document"), list: $("form-additional-docs") },
+  { prefix: buyerPrefix, name: $("buyer-additional-name"), button: $("add-buyer-document"), list: $("form-buyer-additional-docs") }
+];
 const photoSlots = ["photoFront", "photoRear", "photoLeft", "photoRight"];
 const imageExtensions = ".jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff";
 const placeholders = {
@@ -349,31 +354,47 @@ function openDetail(vehicle) {
   const documents = element("div", "document-list");
   documents.append(...ownerDocumentGroups(slot => vehicle.documents[slot], false));
   ownerPanel.append(documents);
-  grid.append(vehiclePanel, ownerPanel);
+  const vehicleColumn = element("div", "record-column");
+  const ownerColumn = element("div", "record-column");
+  vehicleColumn.append(vehiclePanel);
+  ownerColumn.append(ownerPanel);
+  grid.append(vehicleColumn, ownerColumn);
   const photoPanel = detailPanel("Vehicle photos", "camera", []);
   photoPanel.classList.add("photo-panel");
   const photoGrid = element("div", "photo-grid");
   for (const slot of photoSlots)
     photoGrid.append(photoCard(slot, vehicle.documents[slot], false));
   photoPanel.append(photoGrid);
-  if (vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone || buyerAadhaarSlots.some(slot => vehicle.documents[slot])) {
+  const extras = sortedDocuments(vehicle.additionalDocuments);
+  const buyerFiles = extras.filter(([slot]) => slot.startsWith(buyerPrefix));
+  const generalFiles = extras.filter(([slot]) => !slot.startsWith(buyerPrefix));
+  const showBuyer = vehicle.status === "sold" || vehicle.buyerName || vehicle.buyerPhone ||
+    buyerAadhaarSlots.some(slot => vehicle.documents[slot]) || buyerFiles.length;
+  if (showBuyer) {
     const buyerPanel = detailPanel("Buyer details", "people", [
       ["Buyer name", vehicle.buyerName], ["Buyer phone number", vehicle.buyerPhone]
     ]);
     const buyerDoc = element("div", "document-list");
     buyerDoc.append(documentPair("Buyer Aadhaar", buyerAadhaarSlots, slot => vehicle.documents[slot], false));
     buyerPanel.append(buyerDoc);
-    grid.append(buyerPanel);
+    if (buyerFiles.length) {
+      buyerPanel.classList.add("additional-panel");
+      const list = element("div", "document-list");
+      for (const [slot, label] of buyerFiles)
+        list.append(documentRow(slot, vehicle.documents[slot], false, label));
+      buyerPanel.append(element("h3", "document-heading", "Additional buyer documents"), list);
+    }
+    vehicleColumn.append(buyerPanel);
   }
   grid.append(photoPanel);
-  if (Object.keys(vehicle.additionalDocuments).length) {
+  if (generalFiles.length) {
     const panel = detailPanel("Additional documents", "document", []);
     panel.classList.add("additional-panel");
     const list = element("div", "document-list");
-    for (const [slot, label] of sortedDocuments(vehicle.additionalDocuments))
+    for (const [slot, label] of generalFiles)
       list.append(documentRow(slot, vehicle.documents[slot], false, label));
     panel.append(list);
-    grid.append(panel);
+    (showBuyer ? ownerColumn : vehicleColumn).append(panel);
   }
   $("detail-view").replaceChildren(header, grid);
   showView("detail", vehicle.number);
@@ -481,9 +502,14 @@ function sortedDocuments(documents) {
   return Object.entries(documents).sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
+function documentGroup(slot) {
+  return documentInputs[slot.startsWith(buyerPrefix) ? 1 : 0];
+}
+
 function renderAdditionalDocuments() {
-  $("form-additional-docs").replaceChildren(...Object.entries(additionalDocuments)
-    .map(([slot, label]) => documentRow(slot, draftDocumentName(slot), true, label)));
+  for (const { list } of documentInputs) list.replaceChildren();
+  for (const [slot, label] of Object.entries(additionalDocuments))
+    documentGroup(slot).list.append(documentRow(slot, draftDocumentName(slot), true, label));
 }
 
 function renderFormDocs(focusSlot) {
@@ -518,8 +544,13 @@ function updateBuyerFields() {
   const sold = form.elements.status.value === "sold";
   const name = form.elements.buyerName;
   const phone = form.elements.buyerPhone;
-  const buyerDoc = buyerAadhaarSlots.some(slot => draftDocumentName(slot));
-  $("form-buyer").hidden = !(sold || name.value || phone.value || buyerDoc);
+  const buyerDoc = buyerAadhaarSlots.some(slot => draftDocumentName(slot)) ||
+    Object.keys(additionalDocuments).some(slot => slot.startsWith(buyerPrefix));
+  const showBuyer = sold || name.value || phone.value || buyerDoc || $("buyer-additional-name").value.trim();
+  $("form-buyer").hidden = !showBuyer;
+  $("buyer-requirement").hidden = !sold;
+  const column = $(showBuyer ? "owner-column" : "vehicle-column");
+  if ($("general-documents").parentNode !== column) column.append($("general-documents"));
   name.required = sold;
   phone.required = sold;
 }
@@ -537,13 +568,16 @@ function changeAttachment(slot, attachment) {
   dirty = true;
   $("form-error").hidden = true;
   if (slot.startsWith("extra-")) {
+    const { name } = documentGroup(slot);
     if (!attachment) delete additionalDocuments[slot];
     else if (!(slot in additionalDocuments)) {
-      additionalDocuments[slot] = $("additional-name").value.trim();
-      $("additional-name").value = "";
+      additionalDocuments[slot] = name.value.trim();
+      name.value = "";
     }
     renderAdditionalDocuments();
-    $("additional-name").focus();
+    updateBuyerFields();
+    if (name.closest("[hidden]")) form.elements.status[0].focus();
+    else name.focus();
     return;
   }
   renderFormDocs(slot);
@@ -557,7 +591,8 @@ async function attachFile(slot, file) {
     return;
   }
   formBusy = true;
-  $("additional-name").readOnly = true;
+  const { name } = documentGroup(slot);
+  name.readOnly = true;
   try {
     const contents = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -570,7 +605,7 @@ async function attachFile(slot, file) {
   } catch (error) {
     toast(error.message, true);
   } finally {
-    $("additional-name").readOnly = false;
+    name.readOnly = false;
     formBusy = false;
   }
 }
@@ -578,8 +613,9 @@ async function attachFile(slot, file) {
 async function saveVehicle(event) {
   event.preventDefault();
   if (formBusy) return;
-  if ($("additional-name").value.trim()) {
-    $("additional-name").focus();
+  const unfinished = documentInputs.find(({ name }) => name.value.trim());
+  if (unfinished) {
+    unfinished.name.focus();
     formError("Upload a file for the new document or clear its name.");
     return;
   }
@@ -772,15 +808,24 @@ form.addEventListener("input", event => {
   if (event.target.name === "status") updateBuyerFields();
 });
 form.addEventListener("submit", event => void saveVehicle(event));
-$("add-document").addEventListener("click", () => {
-  const name = $("additional-name");
-  if (!name.value.trim()) {
-    name.focus();
-    toast("Enter a document name before uploading.", true);
-    return;
-  }
-  chooseDocument("extra-" + crypto.randomUUID().replaceAll("-", ""));
+form.querySelector('input[name="status"][value="sold"]').addEventListener("click", event => {
+  if (!event.detail) return;
+  updateBuyerFields();
+  form.elements.buyerName.focus({ preventScroll: true });
+  const buyer = $("form-buyer");
+  const target = buyer.offsetHeight + 185 < window.innerHeight ? buyer : buyer.querySelector(".form-fields");
+  target.scrollIntoView({ block: "nearest" });
 });
+for (const { prefix, name, button } of documentInputs) {
+  button.addEventListener("click", () => {
+    if (!name.value.trim()) {
+      name.focus();
+      toast("Enter a document name before uploading.", true);
+      return;
+    }
+    chooseDocument(prefix + crypto.randomUUID().replaceAll("-", ""));
+  });
+}
 upload.addEventListener("change", () => {
   const file = upload.files[0];
   upload.value = "";

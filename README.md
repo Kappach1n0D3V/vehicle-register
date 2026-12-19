@@ -4,6 +4,8 @@ Vehicle Register is a Windows desktop app for second-hand vehicle sellers. It tr
 
 Attach the front and back of the owner's Aadhaar, buyer's Aadhaar and vehicle RC book separately. NOC is optional.
 
+Select **Sold** to enter the buyer's name and phone number directly below the vehicle status. **Additional buyer documents** keeps files such as address proof and the sale agreement with the buyer. Switching back to **In stock** preserves any buyer information and files.
+
 Under **Additional documents**, enter a name and upload a file. Repeat for as many attachments as needed, up to 20 MB each. You can rename, replace or remove each one independently. Both backup destinations include the names and original files. Use **View** for images, PDFs and text previews of common text, Office and OpenDocument files. **Save a copy** exports the original outside the encrypted register so you can open it with a compatible app.
 
 Open **Settings** to change Windows startup, dark mode, data location and backups. The Windows startup switch controls the scheduled launch at sign-in, and updates preserve the setting. **Check for updates** downloads and verifies a newer public GitHub release.

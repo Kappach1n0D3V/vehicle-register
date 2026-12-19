@@ -39,7 +39,7 @@ internal sealed class LedgerStore : IDisposable
     private readonly SqliteConnection database;
 
     internal static bool IsAdditional(string slot) =>
-        slot.Length == 38 && slot.StartsWith("extra-", StringComparison.Ordinal) && Guid.TryParseExact(slot.AsSpan(6), "N", out _);
+        Regex.IsMatch(slot, @"\Aextra-(?:buyer-)?[0-9a-fA-F]{32}\z");
 
     private static void ValidateDocuments(Vehicle vehicle)
     {

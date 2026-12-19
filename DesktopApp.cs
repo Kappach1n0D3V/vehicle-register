@@ -75,7 +75,7 @@ internal sealed class RegisterWindow : Window
     private const int FileLimit = 20 * 1024 * 1024;
     private readonly WebView2 web = new()
     {
-        DefaultBackgroundColor = System.Drawing.Color.FromArgb(246, 247, 243)
+        DefaultBackgroundColor = System.Drawing.Color.FromArgb(242, 243, 255)
     };
     private readonly LocalStorage storage;
     private readonly UpdateService updater;
@@ -97,7 +97,7 @@ internal sealed class RegisterWindow : Window
         MinWidth = 520;
         MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(246, 247, 243));
+        Background = new SolidColorBrush(Color.FromRgb(242, 243, 255));
         Content = web;
         Loaded += async (_, _) => await Initialize(directory);
         Closing += (_, e) => e.Cancel = backupRunning;
@@ -209,14 +209,14 @@ internal sealed class RegisterWindow : Window
     {
         var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         uint mode = dark ? 1u : 0u;
-        uint caption = dark ? 0x22291c : uint.MaxValue;
-        uint text = dark ? 0xebf0e8 : uint.MaxValue;
+        uint caption = dark ? 0x2d251eu : 0xffffffu;
+        uint text = dark ? 0xfbf5f2u : 0x44231eu;
         DwmSetWindowAttribute(handle, 20, ref mode, sizeof(uint));
         DwmSetWindowAttribute(handle, 35, ref caption, sizeof(uint));
         DwmSetWindowAttribute(handle, 36, ref text, sizeof(uint));
         web.DefaultBackgroundColor = dark
-            ? System.Drawing.Color.FromArgb(17, 26, 22)
-            : System.Drawing.Color.FromArgb(246, 247, 243);
+            ? System.Drawing.Color.FromArgb(21, 26, 32)
+            : System.Drawing.Color.FromArgb(242, 243, 255);
         return true;
     }
 
