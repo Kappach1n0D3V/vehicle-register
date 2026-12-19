@@ -225,7 +225,7 @@ function renderInventory() {
   $("count-stock").textContent = numberFormat.format(vehicles.length - sold);
   $("count-sold").textContent = numberFormat.format(sold);
   $("records-title").textContent = statusLabel[filter];
-  for (const stat of document.querySelectorAll(".stat")) {
+  for (const stat of document.querySelectorAll("[data-filter]")) {
     const selected = stat.dataset.filter === filter;
     stat.classList.toggle("selected", selected);
     stat.setAttribute("aria-pressed", String(selected));
@@ -519,6 +519,29 @@ function renderFormDocs(focusSlot) {
   if (focusSlot) form.querySelector('[data-slot="' + focusSlot + '"]').focus();
 }
 
+const formTabs = [...form.querySelectorAll('[role="tab"]')];
+function showFormTab(id) {
+  for (const tab of formTabs) {
+    const active = tab.id === id;
+    tab.classList.toggle("selected", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(tab.getAttribute("aria-controls")).hidden = !active;
+  }
+}
+
+function updateFileCounts() {
+  const slots = new Set([...Object.keys(current?.documents ?? {}), ...changes.keys()]);
+  let photos = 0, docs = 0;
+  for (const slot of slots) {
+    if (!draftDocumentName(slot)) continue;
+    if (photoSlots.includes(slot)) photos++;
+    else docs++;
+  }
+  $("document-count").textContent = docs;
+  $("photo-count").textContent = photos + " / 4";
+}
+
 function openForm(vehicle = null) {
   if (!abandonForm(true)) return;
   hideSuggestions();
@@ -533,9 +556,11 @@ function openForm(vehicle = null) {
   $("form-error").hidden = true;
   $("save-vehicle").disabled = false;
   showView("form", vehicle ? "Edit " + vehicle.number : "Add vehicle");
+  showFormTab("details-tab");
   additionalDocuments = Object.fromEntries(sortedDocuments(vehicle?.additionalDocuments ?? {}));
   renderAdditionalDocuments();
   renderFormDocs();
+  updateFileCounts();
   updateBuyerFields();
   focusHeading($("form-title"));
 }
@@ -548,8 +573,9 @@ function updateBuyerFields() {
     Object.keys(additionalDocuments).some(slot => slot.startsWith(buyerPrefix));
   const showBuyer = sold || name.value || phone.value || buyerDoc || $("buyer-additional-name").value.trim();
   $("form-buyer").hidden = !showBuyer;
+  $("buyer-files").hidden = !showBuyer;
   $("buyer-requirement").hidden = !sold;
-  const column = $(showBuyer ? "owner-column" : "vehicle-column");
+  const column = $(showBuyer ? "owner-column" : "buyer-column");
   if ($("general-documents").parentNode !== column) column.append($("general-documents"));
   name.required = sold;
   phone.required = sold;
@@ -565,6 +591,7 @@ function changeAttachment(slot, attachment) {
   if (previous) void invoke("drop", { token: previous.token });
   if (attachment || current?.documents[slot]) changes.set(slot, attachment);
   else changes.delete(slot);
+  updateFileCounts();
   dirty = true;
   $("form-error").hidden = true;
   if (slot.startsWith("extra-")) {
@@ -576,7 +603,7 @@ function changeAttachment(slot, attachment) {
     }
     renderAdditionalDocuments();
     updateBuyerFields();
-    if (name.closest("[hidden]")) form.elements.status[0].focus();
+    if (name.closest("[hidden]")) $("additional-name").focus();
     else name.focus();
     return;
   }
@@ -615,6 +642,7 @@ async function saveVehicle(event) {
   if (formBusy) return;
   const unfinished = documentInputs.find(({ name }) => name.value.trim());
   if (unfinished) {
+    showFormTab("documents-tab");
     unfinished.name.focus();
     formError("Upload a file for the new document or clear its name.");
     return;
@@ -749,7 +777,7 @@ $("breadcrumb-home").addEventListener("click", () => openInventory());
 $("inventory-tab").addEventListener("click", () => openInventory());
 $("settings-tab").addEventListener("click", () => void openSettings());
 $("add-vehicle").addEventListener("click", () => openForm());
-for (const stat of document.querySelectorAll(".stat"))
+for (const stat of document.querySelectorAll("[data-filter]"))
   stat.addEventListener("click", () => {
     filter = stat.dataset.filter;
     hideSuggestions();
@@ -802,6 +830,30 @@ window.addEventListener("keydown", event => {
     openInventory(false, true);
   }
 });
+for (const [index, tab] of formTabs.entries()) {
+  tab.addEventListener("click", () => showFormTab(tab.id));
+  tab.addEventListener("keydown", event => {
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: formTabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = formTabs[(next + formTabs.length) % formTabs.length];
+    showFormTab(target.id);
+    target.focus();
+  });
+}
+for (const link of form.querySelectorAll("[data-docs]")) {
+  link.addEventListener("click", () => {
+    showFormTab("documents-tab");
+    const section = $(link.dataset.docs);
+    section.querySelector("button").focus({ preventScroll: true });
+    section.scrollIntoView({ block: "nearest" });
+  });
+}
+form.addEventListener("invalid", event => {
+  if (event.target !== form.querySelector("input:invalid")) return;
+  const pane = event.target.closest('[role="tabpanel"]');
+  if (pane) showFormTab(pane.getAttribute("aria-labelledby"));
+}, true);
 form.addEventListener("input", event => {
   dirty = true;
   $("form-error").hidden = true;

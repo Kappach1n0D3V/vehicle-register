@@ -140,9 +140,14 @@
         </header>
         <form id="vehicle-form">
           <input type="file" id="document-upload" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff" hidden>
-          <div class="form-grid">
-            <div class="record-column" id="vehicle-column">
-              <section class="panel form-panel" aria-labelledby="vehicle-heading">
+          <div class="stats" role="tablist" aria-label="Vehicle record">
+            <button type="button" class="stat selected" role="tab" id="details-tab" aria-controls="details-pane" aria-selected="true">Details</button>
+            <button type="button" class="stat" role="tab" id="documents-tab" aria-controls="documents-pane" aria-selected="false" tabindex="-1">Documents <strong id="document-count">0</strong></button>
+            <button type="button" class="stat" role="tab" id="photos-tab" aria-controls="photos-pane" aria-selected="false" tabindex="-1">Photos <strong id="photo-count">0 / 4</strong></button>
+          </div>
+          <div class="panel form-sheet">
+            <div class="form-grid" role="tabpanel" id="details-pane" aria-labelledby="details-tab">
+              <section class="form-panel vehicle-fields" aria-labelledby="vehicle-heading">
                 <h2 id="vehicle-heading"><span class="form-icon icon car" aria-hidden="true"></span>Vehicle details</h2>
                 <div class="form-fields">
                   <label class="field">Vehicle number<input name="number" required maxlength="24" placeholder="e.g. MH 12 AB 1234" spellcheck="false"></label>
@@ -157,51 +162,64 @@
                   </fieldset>
                 </div>
               </section>
-              <section class="panel form-panel additional-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
-                <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details<small id="buyer-requirement">Required for sold vehicles</small></h2>
+              <section class="form-panel" id="form-buyer" aria-labelledby="buyer-heading" hidden>
+                <h2 id="buyer-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer details<small id="buyer-requirement">Required when sold</small></h2>
                 <div class="form-fields">
                   <label class="field">Buyer name<input name="buyerName" maxlength="120" placeholder="Full name"></label>
                   <label class="field">Buyer phone number<input name="buyerPhone" type="tel" maxlength="25" placeholder="e.g. +91 98765 43210"></label>
                 </div>
-                <div id="form-buyer-docs" class="document-list buyer-docs"></div>
-                <div class="document-heading"><h3>Additional buyer documents</h3><small>Any file type · Up to 20 MB each</small></div>
-                <div id="form-buyer-additional-docs" class="document-list"></div>
-                <div class="add-document">
-                  <label class="field">Buyer document name<input id="buyer-additional-name" maxlength="120" placeholder="e.g. Address proof"></label>
-                  <button type="button" id="add-buyer-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload buyer document</button>
-                </div>
+                <button type="button" class="text-button" data-docs="buyer-files">Buyer documents <span class="icon right" aria-hidden="true"></span></button>
               </section>
-            </div>
-            <div class="record-column" id="owner-column">
-              <section class="panel form-panel" aria-labelledby="owner-heading">
+              <section class="form-panel" aria-labelledby="owner-heading">
                 <h2 id="owner-heading"><span class="form-icon icon person" aria-hidden="true"></span>Owner details</h2>
                 <div class="form-fields">
                   <label class="field">Owner name<input name="ownerName" required maxlength="120" placeholder="Full name"></label>
                   <label class="field">Owner phone number<input name="ownerPhone" type="tel" required maxlength="25" placeholder="e.g. +91 98765 43210"></label>
                 </div>
-                <div class="document-heading"><h3>Owner &amp; vehicle documents</h3><small>Images or PDF · Up to 20 MB each</small></div>
-                <div id="form-owner-docs" class="document-list"></div>
-              </section>
-              <section class="panel form-panel additional-panel" id="general-documents" aria-labelledby="additional-heading">
-                <h2 id="additional-heading"><span class="form-icon icon document" aria-hidden="true"></span>Additional documents</h2>
-                <p class="photo-help">Owner and vehicle files · Any file type · Up to 20 MB each</p>
-                <div id="form-additional-docs" class="document-list"></div>
-                <div class="add-document">
-                  <label class="field">Document name<input id="additional-name" maxlength="120" placeholder="e.g. Insurance policy"></label>
-                  <button type="button" id="add-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload document</button>
-                </div>
+                <button type="button" class="text-button" data-docs="owner-files">Owner &amp; vehicle documents <span class="icon right" aria-hidden="true"></span></button>
               </section>
             </div>
-            <section class="panel form-panel photo-panel" aria-labelledby="photos-heading">
+            <div class="form-grid" role="tabpanel" id="documents-pane" aria-labelledby="documents-tab" hidden>
+              <div class="record-column" id="owner-column">
+                <section class="form-panel" id="owner-files" aria-labelledby="owner-files-heading">
+                  <h2 id="owner-files-heading"><span class="form-icon icon document" aria-hidden="true"></span>Owner &amp; vehicle documents</h2>
+                  <p class="photo-help">Images or PDF · Up to 20 MB each</p>
+                  <div id="form-owner-docs" class="document-list"></div>
+                </section>
+              </div>
+              <div class="record-column" id="buyer-column">
+                <section class="form-panel additional-panel" id="buyer-files" aria-labelledby="buyer-files-heading" hidden>
+                  <h2 id="buyer-files-heading"><span class="form-icon icon people" aria-hidden="true"></span>Buyer documents</h2>
+                  <p class="photo-help">Images or PDF · Up to 20 MB each</p>
+                  <div id="form-buyer-docs" class="document-list buyer-docs"></div>
+                  <div class="document-heading"><h3>Additional buyer documents</h3><small>Any file type · Up to 20 MB each</small></div>
+                  <div id="form-buyer-additional-docs" class="document-list"></div>
+                  <div class="add-document">
+                    <label class="field">Buyer document name<input id="buyer-additional-name" maxlength="120" placeholder="e.g. Address proof"></label>
+                    <button type="button" id="add-buyer-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload buyer document</button>
+                  </div>
+                </section>
+                <section class="form-panel additional-panel" id="general-documents" aria-labelledby="additional-heading">
+                  <h2 id="additional-heading"><span class="form-icon icon document" aria-hidden="true"></span>Additional documents</h2>
+                  <p class="photo-help">Owner and vehicle files · Any file type · Up to 20 MB each</p>
+                  <div id="form-additional-docs" class="document-list"></div>
+                  <div class="add-document">
+                    <label class="field">Document name<input id="additional-name" maxlength="120" placeholder="e.g. Insurance policy"></label>
+                    <button type="button" id="add-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload document</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+            <section class="form-panel photo-panel" role="tabpanel" id="photos-pane" aria-labelledby="photos-tab" hidden>
               <h2 id="photos-heading"><span class="form-icon icon camera" aria-hidden="true"></span>Vehicle photos</h2>
               <p class="photo-help">Front, rear, left and right · Up to 20 MB per image</p>
               <div id="form-vehicle-photos" class="photo-grid"></div>
             </section>
-          </div>
-          <div class="form-footer">
-            <p id="form-error" role="alert" hidden></p>
-            <button type="button" id="cancel-edit" class="button secondary">Cancel</button>
-            <button type="submit" id="save-vehicle" class="button primary"><span class="icon check" aria-hidden="true"></span>Save vehicle</button>
+            <div class="form-footer">
+              <p id="form-error" role="alert" hidden></p>
+              <button type="button" id="cancel-edit" class="button secondary">Cancel</button>
+              <button type="submit" id="save-vehicle" class="button primary"><span class="icon check" aria-hidden="true"></span>Save vehicle</button>
+            </div>
           </div>
         </form>
       </section>
