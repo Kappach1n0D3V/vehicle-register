@@ -18,7 +18,7 @@
         <span id="breadcrumb-path" hidden></span>
       </div>
       <nav class="topbar-actions" aria-label="Main navigation">
-        <button type="button" id="inventory-tab" class="nav-tab active" aria-current="page">Inventory</button>
+        <button type="button" id="inventory-tab" class="nav-tab active" aria-current="page"><span class="icon inventory" aria-hidden="true"></span>Inventory</button>
         <button type="button" id="settings-tab" class="nav-tab"><span class="icon settings" aria-hidden="true"></span>Settings</button>
       </nav>
     </header>
@@ -30,50 +30,42 @@
             <button type="button" id="add-vehicle" class="button primary"><span class="icon plus" aria-hidden="true"></span>Add vehicle</button>
           </div>
         </header>
-        <section class="search-panel" aria-labelledby="find-title">
-          <h2 id="find-title">Find a vehicle</h2>
-          <div class="search-tools">
-            <div class="search-wrap">
-              <div class="search-box">
-                <span class="icon search" aria-hidden="true"></span>
-                <input type="search" id="query" placeholder="Search by vehicle number, name or phone number"
-                       role="combobox" aria-label="Find a vehicle" aria-autocomplete="list"
-                       aria-controls="suggestions" aria-expanded="false" autocomplete="off">
-                <kbd>Ctrl F</kbd>
-              </div>
-              <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
-            </div>
-            <select id="search-field" aria-label="Search field">
-              <option value="all">All fields</option>
-              <option value="number">Vehicle number</option>
-              <option value="ownerName">Owner name</option>
-              <option value="ownerPhone">Owner phone</option>
-              <option value="buyerName">Buyer name</option>
-              <option value="buyerPhone">Buyer phone</option>
-            </select>
-          </div>
-        </section>
-        <div class="stats" aria-label="Vehicle counts">
-          <button type="button" class="stat total selected" data-filter="all" aria-pressed="true">
-            <span class="stat-icon icon car" aria-hidden="true"></span>
-            <span class="stat-info"><span>Total vehicles</span><strong id="count-all">—</strong></span>
-            <span class="stat-arrow icon right" aria-hidden="true"></span>
+        <div class="stats" role="group" aria-label="Filter by vehicle status">
+          <button type="button" class="stat selected" data-filter="all" aria-pressed="true" aria-controls="vehicle-rows">
+            All vehicles <strong id="count-all">—</strong>
           </button>
-          <button type="button" class="stat stock" data-filter="stock" aria-pressed="false">
-            <span class="stat-icon icon inventory" aria-hidden="true"></span>
-            <span class="stat-info"><span>In stock</span><strong id="count-stock">—</strong></span>
-            <span class="stat-arrow icon right" aria-hidden="true"></span>
+          <button type="button" class="stat" data-filter="stock" aria-pressed="false" aria-controls="vehicle-rows">
+            In stock <strong id="count-stock">—</strong>
           </button>
-          <button type="button" class="stat sold" data-filter="sold" aria-pressed="false">
-            <span class="stat-icon icon check" aria-hidden="true"></span>
-            <span class="stat-info"><span>Sold</span><strong id="count-sold">—</strong></span>
-            <span class="stat-arrow icon right" aria-hidden="true"></span>
+          <button type="button" class="stat" data-filter="sold" aria-pressed="false" aria-controls="vehicle-rows">
+            Sold <strong id="count-sold">—</strong>
           </button>
         </div>
         <section class="panel records" aria-labelledby="records-title">
-          <div class="records-header">
-            <h2 id="records-title">All vehicles</h2>
-          </div>
+          <h2 id="records-title" class="sr-only">All vehicles</h2>
+          <section class="search-panel" aria-labelledby="find-title">
+            <h2 class="sr-only" id="find-title">Find a vehicle</h2>
+            <div class="search-tools">
+              <div class="search-wrap">
+                <div class="search-box">
+                  <span class="icon search" aria-hidden="true"></span>
+                  <input type="search" id="query" placeholder="Search by vehicle number, name or phone number"
+                         role="combobox" aria-label="Find a vehicle" aria-autocomplete="list"
+                         aria-controls="suggestions" aria-expanded="false" autocomplete="off">
+                  <kbd>Ctrl F</kbd>
+                </div>
+                <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
+              </div>
+              <select id="search-field" aria-label="Search field">
+                <option value="all">All fields</option>
+                <option value="number">Vehicle number</option>
+                <option value="ownerName">Owner name</option>
+                <option value="ownerPhone">Owner phone</option>
+                <option value="buyerName">Buyer name</option>
+                <option value="buyerPhone">Buyer phone</option>
+              </select>
+            </div>
+          </section>
           <div class="table-scroll">
             <table>
               <thead><tr><th scope="col">Vehicle</th><th scope="col">Owner</th><th scope="col">Buyer</th><th scope="col">Status</th><th scope="col">Documents</th><th scope="col">Photos</th><th scope="col"><span class="sr-only">Open record</span></th></tr></thead>
