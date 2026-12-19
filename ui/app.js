@@ -50,6 +50,7 @@ let current = null;
 let dirty = false;
 let formBusy = false;
 let uploadSlot;
+let additionalDocuments = {};
 let choices = [];
 let choiceIndex = -1;
 let preview = null;
@@ -365,31 +366,62 @@ function openDetail(vehicle) {
     grid.append(buyerPanel);
   }
   grid.append(photoPanel);
+  if (Object.keys(vehicle.additionalDocuments).length) {
+    const panel = detailPanel("Additional documents", "document", []);
+    panel.classList.add("additional-panel");
+    const list = element("div", "document-list");
+    for (const [slot, label] of sortedDocuments(vehicle.additionalDocuments))
+      list.append(documentRow(slot, vehicle.documents[slot], false, label));
+    panel.append(list);
+    grid.append(panel);
+  }
   $("detail-view").replaceChildren(header, grid);
   showView("detail", vehicle.number);
   focusHeading(title);
 }
 
+function chooseDocument(slot) {
+  if (formBusy) return;
+  uploadSlot = slot;
+  upload.accept = slot.startsWith("extra-") ? "" : photoSlots.includes(slot) ? imageExtensions : ".pdf," + imageExtensions;
+  upload.click();
+}
+
 function documentRow(slot, name, editable, displayLabel = documentLabels[slot]) {
-  const label = documentLabels[slot];
+  const label = documentLabels[slot] || displayLabel;
   const row = element("div", "document-row");
   const summary = element("div", "document-label");
   const fileName = element("small", "", name || "No file attached");
   if (name) fileName.title = name;
-  summary.append(element("strong", "", displayLabel), fileName);
+  if (editable && slot.startsWith("extra-")) {
+    const input = element("input");
+    input.value = label;
+    input.required = true;
+    input.maxLength = 120;
+    input.pattern = ".*\\S.*";
+    input.setAttribute("aria-label", "Document name for " + name);
+    input.addEventListener("input", () => {
+      additionalDocuments[slot] = input.value;
+      const [view, replace, remove] = row.querySelectorAll("button");
+      view.setAttribute("aria-label", "View " + input.value);
+      replace.setAttribute("aria-label", "Replace " + input.value);
+      remove.title = "Remove " + input.value;
+      remove.setAttribute("aria-label", remove.title);
+    });
+    summary.classList.add("field");
+    summary.append(input);
+  } else {
+    summary.append(element("strong", "", displayLabel));
+  }
+  summary.append(fileName);
   row.append(icon("document"), summary);
   if (name) {
-    const viewButton = button("View", "button secondary", () => void openPreview(slot, name));
+    const viewButton = button("View", "button secondary", () => openPreview(slot, name, editable && additionalDocuments[slot] || label));
     viewButton.setAttribute("aria-label", "View " + label);
     row.append(viewButton);
   }
   if (editable) {
-    const choose = button(name ? "Replace" : "Upload", "button secondary", () => {
-      if (formBusy) return;
-      uploadSlot = slot;
-      upload.accept = photoSlots.includes(slot) ? imageExtensions : ".pdf," + imageExtensions;
-      upload.click();
-    });
+    const choose = button(name ? "Replace" : "Upload", "button secondary", () => chooseDocument(slot));
     choose.dataset.slot = slot;
     choose.setAttribute("aria-label", (name ? "Replace " : "Upload ") + label);
     row.append(choose);
@@ -445,6 +477,15 @@ function draftDocumentName(slot) {
   return changes.has(slot) ? changes.get(slot)?.name : current?.documents[slot];
 }
 
+function sortedDocuments(documents) {
+  return Object.entries(documents).sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function renderAdditionalDocuments() {
+  $("form-additional-docs").replaceChildren(...Object.entries(additionalDocuments)
+    .map(([slot, label]) => documentRow(slot, draftDocumentName(slot), true, label)));
+}
+
 function renderFormDocs(focusSlot) {
   $("form-owner-docs").replaceChildren(...ownerDocumentGroups(draftDocumentName, true));
   $("form-buyer-docs").replaceChildren(documentPair("Buyer Aadhaar", buyerAadhaarSlots, draftDocumentName, true));
@@ -466,6 +507,8 @@ function openForm(vehicle = null) {
   $("form-error").hidden = true;
   $("save-vehicle").disabled = false;
   showView("form", vehicle ? "Edit " + vehicle.number : "Add vehicle");
+  additionalDocuments = Object.fromEntries(sortedDocuments(vehicle?.additionalDocuments ?? {}));
+  renderAdditionalDocuments();
   renderFormDocs();
   updateBuyerFields();
   focusHeading($("form-title"));
@@ -493,6 +536,16 @@ function changeAttachment(slot, attachment) {
   else changes.delete(slot);
   dirty = true;
   $("form-error").hidden = true;
+  if (slot.startsWith("extra-")) {
+    if (!attachment) delete additionalDocuments[slot];
+    else if (!(slot in additionalDocuments)) {
+      additionalDocuments[slot] = $("additional-name").value.trim();
+      $("additional-name").value = "";
+    }
+    renderAdditionalDocuments();
+    $("additional-name").focus();
+    return;
+  }
   renderFormDocs(slot);
   updateBuyerFields();
 }
@@ -504,6 +557,7 @@ async function attachFile(slot, file) {
     return;
   }
   formBusy = true;
+  $("additional-name").readOnly = true;
   try {
     const contents = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -516,6 +570,7 @@ async function attachFile(slot, file) {
   } catch (error) {
     toast(error.message, true);
   } finally {
+    $("additional-name").readOnly = false;
     formBusy = false;
   }
 }
@@ -523,10 +578,17 @@ async function attachFile(slot, file) {
 async function saveVehicle(event) {
   event.preventDefault();
   if (formBusy) return;
+  if ($("additional-name").value.trim()) {
+    $("additional-name").focus();
+    formError("Upload a file for the new document or clear its name.");
+    return;
+  }
   formBusy = true;
+  form.inert = true;
   $("save-vehicle").disabled = true;
   $("form-error").hidden = true;
   const data = Object.fromEntries(new FormData(form));
+  data.additionalDocuments = Object.fromEntries(Object.entries(additionalDocuments).map(([id, label]) => [id, label.trim()]));
   data.id = current?.id ?? "";
   data.revision = current?.revision ?? 0;
   data.year = data.year ? Number(data.year) : null;
@@ -544,6 +606,7 @@ async function saveVehicle(event) {
     formError(error.message);
   } finally {
     formBusy = false;
+    form.inert = false;
     $("save-vehicle").disabled = false;
   }
 }
@@ -573,9 +636,13 @@ function viewerError(message) {
   $("zoom-preview").disabled = true;
 }
 
-function openPreview(slot, name) {
-  $("viewer-title").textContent = documentLabels[slot];
+function openPreview(slot, name, label) {
+  $("viewer-title").textContent = label;
   $("viewer-name").textContent = name;
+  $("save-copy").hidden = !slot.startsWith("extra-");
+  $("save-copy").textContent = "Save a copy";
+  $("zoom-preview").hidden = false;
+  $("viewer-text").hidden = true;
   $("page-controls").hidden = true;
   viewerImage.removeAttribute("src");
   setZoom(false);
@@ -593,6 +660,19 @@ async function loadPreview(password) {
   try {
     const result = await invoke("preview", { ...previewOptions, password });
     if (epoch !== previewEpoch) return;
+    if (result.file) {
+      $("zoom-preview").hidden = true;
+      if (result.text) {
+        $("viewer-name").textContent = "Text preview · " + $("viewer-name").textContent;
+        $("viewer-message").hidden = true;
+        $("viewer-text").textContent = result.text;
+        $("viewer-text").hidden = false;
+        $("viewer-body").scrollTo(0, 0);
+      } else {
+        viewerError("Save a copy to view this file in a compatible app.");
+      }
+      return;
+    }
     if (result.passwordRequired) {
       viewerError(password ? "Incorrect PDF password. Try again." : "Enter the password to view this PDF.");
       $("pdf-unlock").hidden = false;
@@ -692,6 +772,15 @@ form.addEventListener("input", event => {
   if (event.target.name === "status") updateBuyerFields();
 });
 form.addEventListener("submit", event => void saveVehicle(event));
+$("add-document").addEventListener("click", () => {
+  const name = $("additional-name");
+  if (!name.value.trim()) {
+    name.focus();
+    toast("Enter a document name before uploading.", true);
+    return;
+  }
+  chooseDocument("extra-" + crypto.randomUUID().replaceAll("-", ""));
+});
 upload.addEventListener("change", () => {
   const file = upload.files[0];
   upload.value = "";
@@ -706,12 +795,22 @@ function closeViewer() {
   previewEpoch++;
   preview = null;
   previewOptions = null;
+  $("viewer-text").textContent = "";
   $("pdf-unlock").reset();
   viewerImage.removeAttribute("src");
   void invoke("closePreview");
   viewer.close();
 }
 $("close-viewer").addEventListener("click", closeViewer);
+$("save-copy").addEventListener("click", async () => {
+  const epoch = previewEpoch;
+  try {
+    if (await invoke("saveCopy", previewOptions) && epoch === previewEpoch)
+      $("save-copy").textContent = "Copy saved";
+  } catch (error) {
+    if (epoch === previewEpoch) viewerError(error.message);
+  }
+});
 viewer.addEventListener("cancel", event => {
   event.preventDefault();
   closeViewer();

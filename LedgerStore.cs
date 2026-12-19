@@ -21,6 +21,7 @@ internal sealed record Vehicle
     public string BuyerName { get; init; } = "";
     public string BuyerPhone { get; init; } = "";
     public Dictionary<string, string> Documents { get; init; } = new();
+    public Dictionary<string, string> AdditionalDocuments { get; init; } = new();
 }
 
 internal sealed record PickedDocument(string Name, byte[] Contents, string Type);
@@ -36,6 +37,19 @@ internal sealed class LedgerStore : IDisposable
         "ownerAadhaar", "ownerAadhaarBack", "rc", "rcBack", "buyerAadhaar", "buyerAadhaarBack", "noc"
     };
     private readonly SqliteConnection database;
+
+    internal static bool IsAdditional(string slot) =>
+        slot.Length == 38 && slot.StartsWith("extra-", StringComparison.Ordinal) && Guid.TryParseExact(slot.AsSpan(6), "N", out _);
+
+    private static void ValidateDocuments(Vehicle vehicle)
+    {
+        var labels = vehicle.AdditionalDocuments;
+        if (vehicle.Documents.Keys.Any(slot => !Slots.Contains(slot) && (!IsAdditional(slot) || !labels.ContainsKey(slot))) ||
+            labels.Keys.Any(slot => !IsAdditional(slot) || !vehicle.Documents.ContainsKey(slot)))
+            throw new InvalidOperationException("Each additional document needs a name and a file.");
+        foreach (var label in labels.Values)
+            Field(label, "document name", 120);
+    }
 
     static LedgerStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
 
@@ -135,8 +149,9 @@ internal sealed class LedgerStore : IDisposable
         foreach (var saved in vehicles.Reverse())
         {
             if (!Guid.TryParseExact(saved.Id, "N", out _) || saved.Revision <= 0 ||
-                !seen.Add(saved.Id) || saved.Documents.Keys.Any(slot => !Slots.Contains(slot)))
+                !seen.Add(saved.Id))
                 throw new InvalidDataException();
+            ValidateDocuments(saved);
             var vehicle = Validate(saved);
             if (local.TryGetValue(vehicle.Id, out var previous) && previous.Revision >= vehicle.Revision)
             {
@@ -179,8 +194,10 @@ internal sealed class LedgerStore : IDisposable
     public Vehicle Save(Vehicle submission, IReadOnlyDictionary<string, PickedDocument?> changes)
     {
         submission = Validate(submission);
-        if (changes.Keys.Any(slot => !Slots.Contains(slot)))
+        if (changes.Keys.Any(slot => !Slots.Contains(slot) && !IsAdditional(slot)))
             throw new InvalidOperationException("Unknown document type.");
+        if (changes.Any(change => change.Value?.Type == "file" && !IsAdditional(change.Key)))
+            throw new InvalidOperationException("Only additional documents accept other file types.");
         if (changes.Any(change => PhotoSlots.Contains(change.Key) && change.Value?.Type == "pdf"))
             throw new InvalidOperationException("Choose an image for each vehicle photo.");
 
@@ -215,6 +232,7 @@ internal sealed class LedgerStore : IDisposable
             Revision = (previous?.Revision ?? 0) + 1,
             Documents = documents
         };
+        ValidateDocuments(vehicle);
         WriteVehicle(vehicle, transaction);
         foreach (var (slot, document) in changes)
             WriteDocument(id, slot, document?.Contents, transaction);

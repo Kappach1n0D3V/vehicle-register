@@ -186,6 +186,15 @@
               </div>
               <div id="form-buyer-docs" class="document-list buyer-docs"></div>
             </section>
+            <section class="panel form-panel additional-panel" aria-labelledby="additional-heading">
+              <h2 id="additional-heading"><span class="form-icon icon document" aria-hidden="true"></span>Additional documents</h2>
+              <p class="photo-help">Add as many files as you need · Any file type · Up to 20 MB each</p>
+              <div id="form-additional-docs" class="document-list"></div>
+              <div class="add-document">
+                <label class="field">Document name<input id="additional-name" maxlength="120" placeholder="e.g. Insurance policy"></label>
+                <button type="button" id="add-document" class="button secondary"><span class="icon upload" aria-hidden="true"></span>Upload document</button>
+              </div>
+            </section>
           </div>
           <div class="form-footer">
             <p id="form-error" role="alert" hidden></p>
@@ -273,6 +282,7 @@
     </header>
     <div id="viewer-body" class="viewer-body">
       <p id="viewer-message" role="status">Opening document…</p>
+      <pre id="viewer-text" hidden></pre>
       <form id="pdf-unlock" class="pdf-unlock" hidden>
         <label class="field">PDF password<input id="pdf-password" type="password" required autocomplete="off"></label>
         <button class="button primary" type="submit">Open PDF</button>
@@ -285,6 +295,7 @@
         <span id="page-count" aria-live="polite"></span>
         <button type="button" id="next-page" class="icon-button" aria-label="Next page"><span class="icon right" aria-hidden="true"></span></button>
       </div>
+      <button type="button" id="save-copy" class="button secondary" hidden>Save a copy</button>
       <button type="button" id="zoom-preview" class="button secondary" aria-pressed="false" disabled>Zoom in</button>
     </footer>
   </dialog>

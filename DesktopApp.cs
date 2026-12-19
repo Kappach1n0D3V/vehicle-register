@@ -1,4 +1,7 @@
 using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -175,6 +178,7 @@ internal sealed class RegisterWindow : Window
                 "drop" => pending.Remove(String(request, "token")),
                 "save" => Save(request),
                 "preview" => await Preview(request),
+                "saveCopy" => await SaveCopy(request),
                 "thumbnail" => Thumbnail(request),
                 "page" => await RenderPage(request.GetProperty("page").GetInt32(), request.GetProperty("session").GetInt32()),
                 "closePreview" => ClosePreview(),
@@ -329,15 +333,16 @@ internal sealed class RegisterWindow : Window
         if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(char.IsControl))
             throw new InvalidOperationException("Choose a file with a valid name.");
 
-        var type = DocumentType(contents);
-        if (type == "pdf" && LedgerStore.PhotoSlots.Contains(String(request, "slot")))
+        var slot = String(request, "slot");
+        var type = LedgerStore.IsAdditional(slot) ? "file" : DocumentType(contents);
+        if (type == "pdf" && LedgerStore.PhotoSlots.Contains(slot))
             throw new InvalidOperationException("Choose an image for a vehicle photo.");
         if (type == "pdf")
         {
             using var stream = new MemoryStream(contents, false).AsRandomAccessStream();
             await LoadPdf(stream);
         }
-        else if (type != "webp")
+        else if (type == "image")
         {
             DecodeImage(contents);
         }
@@ -381,13 +386,43 @@ internal sealed class RegisterWindow : Window
         return saved;
     }
 
-    private async Task<object> Preview(JsonElement request)
-    {
-        var session = ClosePreview();
-        var (name, contents, type) = request.TryGetProperty("token", out var token)
+    private PickedDocument ResolveDocument(JsonElement request) =>
+        request.TryGetProperty("token", out var token)
             ? pending.GetValueOrDefault(token.GetString() ?? "")
                 ?? throw new InvalidOperationException("Select the attachment again.")
             : GetStoredDocument(String(request, "id"), String(request, "slot"));
+
+    private async Task<bool> SaveCopy(JsonElement request)
+    {
+        var file = ResolveDocument(request);
+        if (file.Type != "file") throw new InvalidOperationException("Choose an additional document.");
+        await System.Windows.Threading.Dispatcher.Yield();
+        var picker = new SaveFileDialog
+        {
+            Title = "Save an unencrypted copy",
+            FileName = Path.GetFileName(file.Name),
+            AddExtension = false
+        };
+        if (picker.ShowDialog(this) != true) return false;
+        await File.WriteAllBytesAsync(picker.FileName, file.Contents);
+        return true;
+    }
+
+    private async Task<object> Preview(JsonElement request)
+    {
+        var session = ClosePreview();
+        var (name, contents, type) = ResolveDocument(request);
+        if (type == "file")
+        {
+            type = DocumentType(contents, additional: true);
+            if (type == "file")
+            {
+                string? text = null;
+                try { text = await Task.Run(() => PreviewText(name, contents)); }
+                catch (Exception error) when (error is InvalidDataException or XmlException or IOException) { }
+                return new { file = true, text };
+            }
+        }
         if (type == "pdf")
         {
             var stream = new MemoryStream(contents, false).AsRandomAccessStream();
@@ -416,7 +451,8 @@ internal sealed class RegisterWindow : Window
     private PickedDocument GetStoredDocument(string id, string slot)
     {
         var document = store.GetDocument(id, slot);
-        return new PickedDocument(document.Name, document.Contents, DocumentType(document.Contents));
+        var type = LedgerStore.IsAdditional(slot) ? "file" : DocumentType(document.Contents);
+        return new PickedDocument(document.Name, document.Contents, type);
     }
 
     private async Task<string> RenderPage(int page, int session)
@@ -496,7 +532,7 @@ internal sealed class RegisterWindow : Window
         }
     }
 
-    private static string DocumentType(ReadOnlySpan<byte> bytes)
+    private static string DocumentType(ReadOnlySpan<byte> bytes, bool additional = false)
     {
         if (bytes.StartsWith("%PDF-"u8))
             return "pdf";
@@ -507,7 +543,73 @@ internal sealed class RegisterWindow : Window
             bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8) || bytes.StartsWith("BM"u8) ||
             bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8))
             return "image";
+        if (additional) return "file";
         throw new InvalidOperationException("Choose a PDF, JPG, PNG, WebP, GIF, BMP or TIFF file.");
+    }
+
+    private static string? PreviewText(string name, byte[] contents)
+    {
+        const int limit = 200_000;
+        const string truncated = "\n\nPreview shortened. Save a copy to read the full document.";
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        using var stream = new MemoryStream(contents, false);
+        if (extension is ".txt" or ".csv" or ".tsv" or ".md" or ".json" or ".xml" or ".log" or ".html")
+        {
+            using var reader = new StreamReader(stream);
+            var buffer = new char[limit];
+            return new string(buffer, 0, reader.ReadBlock(buffer)) + (reader.EndOfStream ? "" : truncated);
+        }
+        if (extension is not (".docx" or ".xlsx" or ".pptx" or ".odt" or ".ods" or ".odp"))
+            return null;
+
+        // Read only document text. Never unpack files, follow links or run embedded content.
+        using var archive = new ZipArchive(stream);
+        var text = new StringBuilder();
+        var strings = new List<string>();
+        var remaining = 8 * 1024 * 1024;
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        foreach (var entry in archive.Entries.OrderBy(e => e.FullName.Length).ThenBy(e => e.FullName, StringComparer.Ordinal))
+        {
+            var path = entry.FullName;
+            if (path is not ("word/document.xml" or "content.xml" or "xl/sharedStrings.xml") &&
+                !path.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal) &&
+                !path.StartsWith("ppt/slides/slide", StringComparison.Ordinal)) continue;
+            if (entry.Length > remaining) return text.Length > 0 ? text + truncated : null;
+            remaining -= (int)entry.Length;
+            settings.MaxCharactersInDocument = entry.Length + 1;
+            using var input = entry.Open();
+            using var xml = XmlReader.Create(input, settings);
+            var shared = false;
+            var capture = false;
+            while (xml.Read())
+            {
+                if (xml.NodeType == XmlNodeType.Element)
+                {
+                    if (xml.LocalName == "c") shared = xml.GetAttribute("t") == "s";
+                    capture = xml.LocalName is "t" or "v";
+                }
+                if (xml.NodeType == XmlNodeType.Text && (capture || path == "content.xml"))
+                {
+                    if (shared && int.TryParse(xml.Value, out var index) && (uint)index < strings.Count)
+                        text.Append(strings[index]);
+                    else
+                        text.Append(xml.Value);
+                }
+                if (xml.NodeType == XmlNodeType.EndElement)
+                {
+                    if (path == "xl/sharedStrings.xml" && xml.LocalName == "si")
+                    {
+                        strings.Add(text.ToString());
+                        text.Clear();
+                    }
+                    else if (xml.LocalName is "p" or "row") text.AppendLine();
+                    else if (xml.LocalName == "c") text.Append('\t');
+                }
+                if (text.Length > limit) return text.ToString(0, limit) + truncated;
+            }
+            if (text.Length > 0) text.AppendLine();
+        }
+        return text.ToString().Trim();
     }
 
     private static string ImageUrl(byte[] contents, string type) => $"data:{type};base64,{Convert.ToBase64String(contents)}";
